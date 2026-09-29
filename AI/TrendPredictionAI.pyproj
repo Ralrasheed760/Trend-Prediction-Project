@@ -1,0 +1,91 @@
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003" ToolsVersion="4.0">
+  <PropertyGroup>
+    <Configuration Condition=" '$(Configuration)' == '' ">Debug</Configuration>
+    <SchemaVersion>2.0</SchemaVersion>
+    <ProjectGuid>0fdfe074-7170-493e-8719-517be76ad869</ProjectGuid>
+    <ProjectHome>.</ProjectHome>
+    <StartupFile>test_pipeline.py</StartupFile>
+    <SearchPath>
+    </SearchPath>
+    <WorkingDirectory>.</WorkingDirectory>
+    <OutputPath>.</OutputPath>
+    <Name>TrendPredictionAI</Name>
+    <RootNamespace>TrendPredictionAI</RootNamespace>
+    <InterpreterId>MSBuild|.venv|$(MSBuildProjectFullPath)</InterpreterId>
+  </PropertyGroup>
+  <PropertyGroup Condition=" '$(Configuration)' == 'Debug' ">
+    <DebugSymbols>true</DebugSymbols>
+    <EnableUnmanagedDebugging>false</EnableUnmanagedDebugging>
+  </PropertyGroup>
+  <PropertyGroup Condition=" '$(Configuration)' == 'Release' ">
+    <DebugSymbols>true</DebugSymbols>
+    <EnableUnmanagedDebugging>false</EnableUnmanagedDebugging>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="analysis\trend_analysis_service.py" />
+    <Compile Include="analysis\trend_analyzer.py" />
+    <Compile Include="api\main.py" />
+    <Compile Include="collectors\google_trends_collector.py" />
+    <Compile Include="collectors\news_collector.py" />
+    <Compile Include="collectors\youtube_collector.py" />
+    <Compile Include="database\category_repository.py" />
+    <Compile Include="database\data_source_repository.py" />
+    <Compile Include="database\db_connection.py" />
+    <Compile Include="database\keyword_repository.py" />
+    <Compile Include="database\processed_data_repository.py" />
+    <Compile Include="database\raw_data_repository.py" />
+    <Compile Include="database\trend_evidence_repository.py" />
+    <Compile Include="database\trend_history_repository.py" />
+    <Compile Include="database\trend_repository.py" />
+    <Compile Include="ml\ml_dataset_builder.py" />
+    <Compile Include="ml\model_trainer.py" />
+    <Compile Include="ml\prediction_service.py" />
+    <Compile Include="ml\predictor.py" />
+    <Compile Include="ml\shap_explainer.py" />
+    <Compile Include="pipeline\pipeline_service.py" />
+    <Compile Include="processing\data_processor.py" />
+    <Compile Include="processing\feature_engineer.py" />
+    <Compile Include="processing\keyword_extractor.py" />
+    <Compile Include="processing\keyword_service.py" />
+    <Compile Include="processing\nlp_processor.py" />
+    <Compile Include="processing\relevance_analyzer.py" />
+    <Compile Include="processing\sentiment_analyzer.py" />
+    <Compile Include="processing\text_cleaner.py" />
+    <Compile Include="test_pipeline.py" />
+    <Compile Include="TrendPredictionAI.py" />
+  </ItemGroup>
+  <ItemGroup>
+    <Interpreter Include=".venv\">
+      <Id>.venv</Id>
+      <Version>3.14</Version>
+      <Description>.venv (Python 3.14 (64-bit))</Description>
+      <InterpreterPath>Scripts\python.exe</InterpreterPath>
+      <WindowsInterpreterPath>Scripts\pythonw.exe</WindowsInterpreterPath>
+      <PathEnvironmentVariable>PYTHONPATH</PathEnvironmentVariable>
+      <Architecture>X64</Architecture>
+    </Interpreter>
+  </ItemGroup>
+  <ItemGroup>
+    <Folder Include="database\" />
+    <Folder Include="collectors\" />
+    <Folder Include="analysis\" />
+    <Folder Include="ml\" />
+    <Folder Include="api\" />
+    <Folder Include="models\" />
+    <Folder Include="pipeline\" />
+    <Folder Include="processing\" />
+  </ItemGroup>
+  <ItemGroup>
+    <Content Include=".env" />
+    <Content Include=".gitignore" />
+  </ItemGroup>
+  <Import Project="$(MSBuildExtensionsPath32)\Microsoft\VisualStudio\v$(VisualStudioVersion)\Python Tools\Microsoft.PythonTools.targets" />
+  <!-- Uncomment the CoreCompile target to enable the Build command in
+       Visual Studio and specify your pre- and post-build commands in
+       the BeforeBuild and AfterBuild targets below. -->
+  <!--<Target Name="CoreCompile" />-->
+  <Target Name="BeforeBuild">
+  </Target>
+  <Target Name="AfterBuild">
+  </Target>
+</Project>
