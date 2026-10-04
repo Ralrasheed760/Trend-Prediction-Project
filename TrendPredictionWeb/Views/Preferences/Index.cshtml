@@ -1,0 +1,123 @@
+﻿@model TrendPredictionWeb.Models.ViewModels.PreferencesViewModel
+@{
+    ViewData["Title"] = "Preferences";
+}
+
+<h3 class="mb-1">Your Preferences</h3>
+<p class="text-muted">Choose your categories, then click the box under each one to pick keywords. You can come back and edit anytime.</p>
+
+<form method="post" id="prefForm">
+    <div asp-validation-summary="ModelOnly" class="alert alert-danger"></div>
+
+    <div class="row">
+        @for (int i = 0; i < Model.Categories.Count; i++)
+        {
+            <div class="col-md-6 mb-3">
+                <div class="card h-100 cat-card">
+                    <div class="card-body">
+                        <input type="hidden" asp-for="Categories[i].CategoryId" />
+
+                        <div class="form-check mb-1">
+                            <input asp-for="Categories[i].Selected" class="form-check-input cat-check" />
+                            <label class="form-check-label fw-bold" for="Categories_@(i)__Selected">
+                                @Model.Categories[i].Name
+                            </label>
+                        </div>
+                        <small class="text-muted d-block mb-2">@Model.Categories[i].Description</small>
+
+                        <div class="kw-box position-relative">
+                            <div class="kw-chips d-flex flex-wrap gap-1 mb-2"></div>
+                            <input type="text" class="form-control kw-input" autocomplete="off"
+                                   placeholder="Click to see keywords..." />
+                            <div class="kw-menu list-group position-absolute w-100 shadow d-none"
+                                 style="z-index:20; max-height:200px; overflow-y:auto;"></div>
+                            <input asp-for="Categories[i].KeywordsText" type="hidden" class="kw-hidden" />
+                            <script type="application/json" class="kw-suggestions">@Json.Serialize(Model.Categories[i].Suggestions)</script>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+
+    <button type="submit" class="btn btn-primary">Save preferences</button>
+</form>
+
+@section Scripts {
+    <script>
+        document.querySelectorAll('.cat-card').forEach(card => {
+            const check = card.querySelector('.cat-check');
+            const box = card.querySelector('.kw-box');
+            const input = box.querySelector('.kw-input');
+            const menu = box.querySelector('.kw-menu');
+            const chips = box.querySelector('.kw-chips');
+            const hidden = box.querySelector('.kw-hidden');
+            const all = JSON.parse(box.querySelector('.kw-suggestions').textContent);
+            let selected = hidden.value ? hidden.value.split(',').map(s => s.trim()).filter(Boolean) : [];
+
+            const has = t => selected.some(s => s.toLowerCase() === t.toLowerCase());
+
+            function sync() {
+                hidden.value = selected.join(',');
+                chips.innerHTML = '';
+                selected.forEach(t => {
+                    const chip = document.createElement('span');
+                    chip.className = 'badge bg-primary d-flex align-items-center gap-1';
+                    chip.textContent = t;
+                    const x = document.createElement('button');
+                    x.type = 'button';
+                    x.className = 'btn-close btn-close-white btn-sm';
+                    x.style.fontSize = '0.6rem';
+                    x.addEventListener('click', () => { selected = selected.filter(s => s !== t); sync(); });
+                    chip.appendChild(x);
+                    chips.appendChild(chip);
+                });
+            }
+
+            function showMenu() {
+                const q = input.value.trim().toLowerCase();
+                const items = all.filter(k => !has(k) && k.toLowerCase().includes(q));
+                menu.innerHTML = '';
+                items.forEach(k => {
+                    const b = document.createElement('button');
+                    b.type = 'button';
+                    b.className = 'list-group-item list-group-item-action';
+                    b.textContent = k;
+                    b.addEventListener('mousedown', e => { e.preventDefault(); add(k); });
+                    menu.appendChild(b);
+                });
+                menu.classList.toggle('d-none', items.length === 0);
+            }
+
+            function add(t) {
+                t = t.trim();
+                if (t && !has(t)) selected.push(t);
+                input.value = '';
+                sync();
+                showMenu();
+            }
+
+            function toggleCat() {
+                input.disabled = !check.checked;
+                box.style.opacity = check.checked ? '1' : '0.5';
+                if (!check.checked) menu.classList.add('d-none');
+            }
+
+            input.addEventListener('focus', showMenu);
+            input.addEventListener('input', showMenu);
+            input.addEventListener('blur', () => setTimeout(() => menu.classList.add('d-none'), 120));
+            input.addEventListener('keydown', e => {
+                if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); add(input.value); }
+            });
+            check.addEventListener('change', toggleCat);
+
+            card.addPending = () => { if (input.value.trim()) add(input.value); };
+            sync();
+            toggleCat();
+        });
+
+        document.getElementById('prefForm').addEventListener('submit', () => {
+            document.querySelectorAll('.cat-card').forEach(c => c.addPending && c.addPending());
+        });
+    </script>
+}

@@ -1,0 +1,52 @@
+﻿@{
+    ViewData["Title"] = "Admin Dashboard";
+}
+
+@if (TempData["Success"] != null)
+{
+    <div class="alert alert-success">@TempData["Success"]</div>
+}
+
+@if (TempData["Error"] != null)
+{
+    <div class="alert alert-danger">@TempData["Error"]</div>
+}
+
+<h3 class="mb-3">Admin Dashboard</h3>
+
+<div class="row g-3 mb-4">
+    <div class="col-md-3">
+        <div class="card text-center">
+            <div class="card-body">
+                <div class="fs-2">@ViewBag.TotalUsers</div>
+                <div class="text-muted">Total users</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card text-center">
+            <div class="card-body">
+                <div class="fs-2 text-success">@ViewBag.ActiveUsers</div>
+                <div class="text-muted">Active</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card text-center">
+            <div class="card-body">
+                <div class="fs-2 text-danger">@ViewBag.SuspendedUsers</div>
+                <div class="text-muted">Suspended</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card text-center">
+            <div class="card-body">
+                <div class="fs-2">@ViewBag.Categories / @ViewBag.Keywords</div>
+                <div class="text-muted">Categories / Keywords</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<a asp-action="Users" class="btn btn-primary">Manage users</a>

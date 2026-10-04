@@ -1,0 +1,18 @@
+﻿@{
+    ViewData["Title"] = "Home";
+}
+
+@if (TempData["Success"] != null)
+{
+    <div class="alert alert-success">@TempData["Success"]</div>
+}
+@if (TempData["Warning"] != null)
+{
+    <div class="alert alert-warning">@TempData["Warning"]</div>
+}
+
+<div class="text-center">
+    <h1 class="display-5">Welcome, @User.Identity?.Name</h1>
+    <p>Marketing Trend Prediction System</p>
+    <a asp-controller="Preferences" asp-action="Index" class="btn btn-outline-primary">Edit my preferences</a>
+</div>
