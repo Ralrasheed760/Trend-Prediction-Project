@@ -143,6 +143,31 @@ def get_prediction(
 
 
 # ==================================================
+# Scheduled Pipeline Refresh Endpoint
+# ==================================================
+
+@app.post("/pipeline/refresh")
+def refresh_keyword_pipeline(
+    category_id: int,
+    keyword: str
+):
+    """
+    Run the complete AI pipeline for an existing keyword.
+
+    This endpoint is intended to be called by the
+    ASP.NET Core BackgroundService during the
+    scheduled 24-hour update cycle.
+    """
+
+    result = run_keyword_pipeline(
+        keyword=keyword,
+        category_id=category_id
+    )
+
+    return result
+
+
+# ==================================================
 # Generative AI Trend Chat Endpoint
 # ==================================================
 

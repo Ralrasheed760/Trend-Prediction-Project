@@ -1,4 +1,7 @@
+import time
+
 from pytrends.request import TrendReq
+from pytrends.exceptions import TooManyRequestsError
 
 from database.raw_data_repository import (
     save_raw_data,
@@ -17,18 +20,41 @@ from database.keyword_repository import (
 DATA_SOURCE_ID = 1
 
 
-def get_google_trends(keyword):
-    pytrends = TrendReq(
-        hl="en-US",
-        tz=0
-    )
+def get_google_trends(
+    keyword,
+    max_retries=3,
+    retry_delay=10
+):
+    """
+    Retrieve Google Trends data.
 
-    pytrends.build_payload(
-        [keyword],
-        timeframe="today 3-m"
-    )
+    If Google temporarily returns HTTP 429,
+    retry the request before reporting failure.
+    """
 
-    return pytrends.interest_over_time()
+    last_error = None
+
+    for attempt in range(1, max_retries + 1):
+        try:
+            pytrends = TrendReq(
+                hl="en-US",
+                tz=0
+            )
+
+            pytrends.build_payload(
+                [keyword],
+                timeframe="today 3-m"
+            )
+
+            return pytrends.interest_over_time()
+
+        except TooManyRequestsError as error:
+            last_error = error
+
+            if attempt < max_retries:
+                time.sleep(retry_delay)
+
+    raise last_error
 
 
 def collect_google_trends(keyword, category_id):
@@ -44,7 +70,8 @@ def collect_google_trends(keyword, category_id):
                 "keyword": keyword,
                 "saved": 0,
                 "skipped": 0,
-                "partial": 0
+                "partial": 0,
+                "status": "NoData"
             }
 
         for date, row in data.iterrows():
@@ -89,15 +116,60 @@ def collect_google_trends(keyword, category_id):
 
             saved_count += 1
 
+        update_data_source_status(
+            data_source_id=DATA_SOURCE_ID,
+            status="Active",
+            error_message=None
+        )
+
         return {
             "keyword": keyword,
             "saved": saved_count,
             "skipped": skipped_count,
-            "partial": partial_count
+            "partial": partial_count,
+            "status": "Success"
         }
 
-    except Exception:
-        raise
+    except TooManyRequestsError as error:
+
+        error_message = (
+            "Google Trends temporarily rejected the "
+            "request because of rate limiting (HTTP 429)."
+        )
+
+        update_data_source_status(
+            data_source_id=DATA_SOURCE_ID,
+            status="PartialError",
+            error_message=error_message
+        )
+
+        return {
+            "keyword": keyword,
+            "saved": 0,
+            "skipped": 0,
+            "partial": 0,
+            "status": "RateLimited",
+            "error": str(error)
+        }
+
+    except Exception as error:
+
+        error_message = str(error)
+
+        update_data_source_status(
+            data_source_id=DATA_SOURCE_ID,
+            status="PartialError",
+            error_message=error_message
+        )
+
+        return {
+            "keyword": keyword,
+            "saved": 0,
+            "skipped": 0,
+            "partial": 0,
+            "status": "Error",
+            "error": error_message
+        }
 
 
 def collect_all_google_trends():
@@ -118,7 +190,16 @@ def collect_all_google_trends():
                 category_id=row.categoryId
             )
 
-            results.append(result)
+            if result.get("status") in (
+                "RateLimited",
+                "Error"
+            ):
+                failed.append({
+                    "keyword": row.keyword,
+                    "error": result.get("error")
+                })
+            else:
+                results.append(result)
 
         except Exception as error:
             failed.append({
