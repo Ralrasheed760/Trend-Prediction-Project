@@ -1,0 +1,27 @@
+﻿@model TrendPredictionWeb.Models.ViewModels.ProfilePageViewModel
+
+<div class="card border-0 shadow-sm rounded-4 p-4 h-100 bg-white d-flex flex-column justify-content-between">
+    <div>
+        <h4 class="fw-bold mb-4 text-dark">Account details</h4>
+
+        <form asp-action="UpdateProfile" method="post" id="profileForm">
+            <div class="form-floating mb-3">
+                <input asp-for="Profile.FullName" class="form-control rounded-3 fw-semibold text-dark" placeholder="Full Name" />
+                <label asp-for="Profile.FullName">Full Name</label>
+                <span asp-validation-for="Profile.FullName" class="text-danger"></span>
+            </div>
+
+            <div class="form-floating mb-3">
+                <input asp-for="Profile.Email" class="form-control rounded-3 fw-semibold text-dark" placeholder="Email" />
+                <label asp-for="Profile.Email">Email</label>
+                <span asp-validation-for="Profile.Email" class="text-danger"></span>
+            </div>
+        </form>
+    </div>
+
+    <div class="mt-4 pt-3">
+        <button type="submit" form="profileForm" class="btn btn-lg px-4 py-2 shadow-sm fw-bold rounded-pill w-100 text-white" style="background: linear-gradient(135deg, #1f2a5a, #2c366b);">
+            Save changes
+        </button>
+    </div>
+</div>

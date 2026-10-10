@@ -1,0 +1,45 @@
+﻿@model TrendPredictionWeb.Models.ViewModels.DataSourceForm
+@{
+    ViewData["Title"] = Model.DataSourceId == 0 ? "Add data source" : "Edit data source";
+}
+
+<h3 class="mb-3">@ViewData["Title"]</h3>
+
+<form method="post" style="max-width:520px;">
+    <input type="hidden" asp-for="DataSourceId" />
+    <div asp-validation-summary="ModelOnly" class="text-danger"></div>
+
+    <div class="mb-3">
+        <label asp-for="SourceName" class="form-label"></label>
+        <input asp-for="SourceName" class="form-control" />
+        <span asp-validation-for="SourceName" class="text-danger"></span>
+    </div>
+
+    <div class="mb-3">
+        <label asp-for="SourceType" class="form-label"></label>
+        <input asp-for="SourceType" class="form-control" list="sourceTypes" />
+        <datalist id="sourceTypes">
+            <option value="Search Trends"></option>
+            <option value="News"></option>
+            <option value="Social Media"></option>
+            <option value="Video Platform"></option>
+        </datalist>
+        <span asp-validation-for="SourceType" class="text-danger"></span>
+    </div>
+
+    <div class="mb-3">
+        <label asp-for="SourceRole" class="form-label"></label>
+        <select asp-for="SourceRole" class="form-select">
+            <option value="Primary">Primary</option>
+            <option value="Supporting">Supporting</option>
+        </select>
+        <span asp-validation-for="SourceRole" class="text-danger"></span>
+    </div>
+
+    <button type="submit" class="btn btn-primary">Save</button>
+    <a asp-action="Index" class="btn btn-link">Cancel</a>
+</form>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

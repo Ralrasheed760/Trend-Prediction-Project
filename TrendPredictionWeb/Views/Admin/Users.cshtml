@@ -34,7 +34,9 @@
                     <td>@u.Email</td>
                     <td>@(u.IsAdmin ? "Admin" : "User")</td>
                     <td>
-                        <span class="badge @(u.AccountStatus == "Active" ? "bg-success" : "bg-danger")">@u.AccountStatus</span>
+                        <span class="badge @(u.AccountStatus == "Active" ? "bg-success" : u.AccountStatus == "Pending" ? "bg-warning text-dark" : "bg-danger")">
+                            @u.AccountStatus
+                        </span>
                     </td>
                     <td>@u.CreatedAt?.ToString("yyyy-MM-dd")</td>
                     <td class="text-end">

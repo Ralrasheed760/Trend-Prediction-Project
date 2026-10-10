@@ -3,121 +3,196 @@
     ViewData["Title"] = "Preferences";
 }
 
-<h3 class="mb-1">Your Preferences</h3>
-<p class="text-muted">Choose your categories, then click the box under each one to pick keywords. You can come back and edit anytime.</p>
+<div class="mx-auto my-4" style="max-width: 800px;">
+    <div class="text-center mb-5">
+        <h2 class="fw-bold mb-2">My Interests</h2>
+        <p class="text-muted">
+            Select the categories you care about, then add keywords for each category to customize your experience.
+        </p>
+    </div>
 
-<form method="post" id="prefForm">
-    <div asp-validation-summary="ModelOnly" class="alert alert-danger"></div>
+    <form method="post" id="prefForm">
+        <div asp-validation-summary="ModelOnly" class="alert alert-danger"></div>
 
-    <div class="row">
-        @for (int i = 0; i < Model.Categories.Count; i++)
-        {
-            <div class="col-md-6 mb-3">
-                <div class="card h-100 cat-card">
-                    <div class="card-body">
-                        <input type="hidden" asp-for="Categories[i].CategoryId" />
+        <div class="mb-4">
+            <label class="form-label fw-semibold text-secondary mb-2">Categories</label>
+            <div class="position-relative" id="catPicker">
+                <button type="button" id="catToggle"
+                        class="btn btn-outline-primary btn-lg w-100 d-flex justify-content-between align-items-center shadow-sm bg-white text-dark">
+                    <span id="catToggleText" class="fw-medium">Select categories</span>
+                    <span class="text-primary">&#9662;</span>
+                </button>
 
-                        <div class="form-check mb-1">
-                            <input asp-for="Categories[i].Selected" class="form-check-input cat-check" />
-                            <label class="form-check-label fw-bold" for="Categories_@(i)__Selected">
-                                @Model.Categories[i].Name
-                            </label>
-                        </div>
-                        <small class="text-muted d-block mb-2">@Model.Categories[i].Description</small>
+                <div id="catPanel" class="list-group position-absolute w-100 shadow rounded-3 d-none bg-white border mt-1"
+                     style="z-index: 30; max-height: 320px; overflow-y: auto;">
+                    @for (int i = 0; i < Model.Categories.Count; i++)
+                    {
+                        <label class="list-group-item d-flex align-items-start gap-3 p-3 border-0 border-bottom m-0" style="cursor: pointer;">
+                            <input type="hidden" asp-for="Categories[i].CategoryId" />
+                            <input asp-for="Categories[i].Selected" class="form-check-input mt-1 cat-check" data-index="@i" style="transform: scale(1.2);" />
+                            <div>
+                                <span class="fw-bold text-dark d-block">@Model.Categories[i].Name</span>
+                                <small class="text-muted">@Model.Categories[i].Description</small>
+                            </div>
+                        </label>
+                    }
+                </div>
+            </div>
+        </div>
 
+        <div id="noCatHint" class="text-center text-muted py-4 border rounded-3 bg-light mb-4">
+            Please select at least one category from the dropdown above to start adding keywords.
+        </div>
+
+        <div id="kwSections">
+            @for (int i = 0; i < Model.Categories.Count; i++)
+            {
+                <div class="card shadow-sm mb-4 kw-card d-none border-0 rounded-3 overflow-hidden" data-index="@i">
+                    <div class="card-header app-gradient-bg py-3 border-bottom">
+                        <h5 class="mb-0 fw-bold text-white">@Model.Categories[i].Name</h5>
+                        <small class="text-white-50">Add keywords for this category</small>
+                    </div>
+                    <div class="card-body p-4 bg-white">
                         <div class="kw-box position-relative">
-                            <div class="kw-chips d-flex flex-wrap gap-1 mb-2"></div>
-                            <input type="text" class="form-control kw-input" autocomplete="off"
-                                   placeholder="Click to see keywords..." />
-                            <div class="kw-menu list-group position-absolute w-100 shadow d-none"
-                                 style="z-index:20; max-height:200px; overflow-y:auto;"></div>
+                            <div class="input-group mb-3">
+                                <input type="text" class="form-control kw-input form-control-lg" autocomplete="off"
+                                       placeholder="Type a keyword and press Enter, or choose from suggestions..." />
+                            </div>
+
+                            <div class="kw-menu list-group position-absolute w-100 shadow rounded-3 d-none bg-white border"
+                                 style="z-index: 20; max-height: 200px; overflow-y: auto;"></div>
+
                             <input asp-for="Categories[i].KeywordsText" type="hidden" class="kw-hidden" />
                             <script type="application/json" class="kw-suggestions">@Json.Serialize(Model.Categories[i].Suggestions)</script>
                         </div>
+
+                        <div class="kw-chips-container mt-3">
+                            <label class="form-label small fw-bold text-muted d-block mb-2">Added Keywords:</label>
+                            <div class="kw-chips d-flex flex-column gap-2"></div>
+                        </div>
                     </div>
                 </div>
-            </div>
-        }
-    </div>
+            }
+        </div>
 
-    <button type="submit" class="btn btn-primary">Save preferences</button>
-</form>
+        <div class="text-center mt-4">
+            <button type="submit" class="btn app-gradient-bg btn-lg px-5 py-3 shadow fw-bold w-100 rounded-3">Save Preferences</button>
+        </div>
+    </form>
+</div>
 
 @section Scripts {
     <script>
-        document.querySelectorAll('.cat-card').forEach(card => {
-            const check = card.querySelector('.cat-check');
-            const box = card.querySelector('.kw-box');
-            const input = box.querySelector('.kw-input');
-            const menu = box.querySelector('.kw-menu');
-            const chips = box.querySelector('.kw-chips');
-            const hidden = box.querySelector('.kw-hidden');
-            const all = JSON.parse(box.querySelector('.kw-suggestions').textContent);
-            let selected = hidden.value ? hidden.value.split(',').map(s => s.trim()).filter(Boolean) : [];
+        (function() {
+            const picker = document.getElementById('catPicker');
+            const toggle = document.getElementById('catToggle');
+            const toggleText = document.getElementById('catToggleText');
+            const panel = document.getElementById('catPanel');
+            const hint = document.getElementById('noCatHint');
+            const checks = Array.from(document.querySelectorAll('.cat-check'));
+            const cards = Array.from(document.querySelectorAll('.kw-card'));
 
-            const has = t => selected.some(s => s.toLowerCase() === t.toLowerCase());
-
-            function sync() {
-                hidden.value = selected.join(',');
-                chips.innerHTML = '';
-                selected.forEach(t => {
-                    const chip = document.createElement('span');
-                    chip.className = 'badge bg-primary d-flex align-items-center gap-1';
-                    chip.textContent = t;
-                    const x = document.createElement('button');
-                    x.type = 'button';
-                    x.className = 'btn-close btn-close-white btn-sm';
-                    x.style.fontSize = '0.6rem';
-                    x.addEventListener('click', () => { selected = selected.filter(s => s !== t); sync(); });
-                    chip.appendChild(x);
-                    chips.appendChild(chip);
-                });
-            }
-
-            function showMenu() {
-                const q = input.value.trim().toLowerCase();
-                const items = all.filter(k => !has(k) && k.toLowerCase().includes(q));
-                menu.innerHTML = '';
-                items.forEach(k => {
-                    const b = document.createElement('button');
-                    b.type = 'button';
-                    b.className = 'list-group-item list-group-item-action';
-                    b.textContent = k;
-                    b.addEventListener('mousedown', e => { e.preventDefault(); add(k); });
-                    menu.appendChild(b);
-                });
-                menu.classList.toggle('d-none', items.length === 0);
-            }
-
-            function add(t) {
-                t = t.trim();
-                if (t && !has(t)) selected.push(t);
-                input.value = '';
-                sync();
-                showMenu();
-            }
-
-            function toggleCat() {
-                input.disabled = !check.checked;
-                box.style.opacity = check.checked ? '1' : '0.5';
-                if (!check.checked) menu.classList.add('d-none');
-            }
-
-            input.addEventListener('focus', showMenu);
-            input.addEventListener('input', showMenu);
-            input.addEventListener('blur', () => setTimeout(() => menu.classList.add('d-none'), 120));
-            input.addEventListener('keydown', e => {
-                if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); add(input.value); }
+            toggle.addEventListener('click', () => panel.classList.toggle('d-none'));
+            document.addEventListener('click', e => {
+                if (!picker.contains(e.target)) panel.classList.add('d-none');
             });
-            check.addEventListener('change', toggleCat);
 
-            card.addPending = () => { if (input.value.trim()) add(input.value); };
-            sync();
-            toggleCat();
-        });
+            function refresh() {
+                const chosen = checks.filter(c => c.checked);
 
-        document.getElementById('prefForm').addEventListener('submit', () => {
-            document.querySelectorAll('.cat-card').forEach(c => c.addPending && c.addPending());
-        });
+                toggleText.textContent = chosen.length === 0 ? 'Select categories'
+                    : chosen.length === 1 ? '1 category selected'
+                        : chosen.length + ' categories selected';
+
+                cards.forEach(card => {
+                    const check = checks.find(c => c.dataset.index === card.dataset.index);
+                    card.classList.toggle('d-none', !check.checked);
+                });
+
+                hint.classList.toggle('d-none', chosen.length > 0);
+            }
+            checks.forEach(c => c.addEventListener('change', refresh));
+
+            cards.forEach(card => {
+                const input = card.querySelector('.kw-input');
+                const menu = card.querySelector('.kw-menu');
+                const chips = card.querySelector('.kw-chips');
+                const hidden = card.querySelector('.kw-hidden');
+                const all = JSON.parse(card.querySelector('.kw-suggestions').textContent);
+                let selected = hidden.value ? hidden.value.split(',').map(s => s.trim()).filter(Boolean) : [];
+
+                const has = t => selected.some(s => s.toLowerCase() === t.toLowerCase());
+
+                function sync() {
+                    hidden.value = selected.join(',');
+                    chips.innerHTML = '';
+                    selected.forEach(t => {
+                        const item = document.createElement('div');
+                        item.className = 'd-flex align-items-center justify-content-between p-2 bg-light border rounded-2 shadow-sm';
+
+                        const span = document.createElement('span');
+                        span.className = 'fw-medium text-dark ps-2';
+                        span.textContent = t;
+
+                        const x = document.createElement('button');
+                        x.type = 'button';
+                        x.className = 'btn btn-outline-danger btn-sm border-0';
+                        x.innerHTML = '&times;';
+                        x.style.fontSize = '1.1rem';
+                        x.style.lineHeight = '1';
+                        x.addEventListener('click', () => {
+                            selected = selected.filter(s => s !== t);
+                            sync();
+                        });
+
+                        item.appendChild(span);
+                        item.appendChild(x);
+                        chips.appendChild(item);
+                    });
+                }
+
+                function showMenu() {
+                    const q = input.value.trim().toLowerCase();
+                    const items = all.filter(k => !has(k) && k.toLowerCase().includes(q));
+                    menu.innerHTML = '';
+                    items.forEach(k => {
+                        const b = document.createElement('button');
+                        b.type = 'button';
+                        b.className = 'list-group-item list-group-item-action py-2';
+                        b.textContent = k;
+                        b.addEventListener('mousedown', e => { e.preventDefault(); add(k); });
+                        menu.appendChild(b);
+                    });
+                    menu.classList.toggle('d-none', items.length === 0);
+                }
+
+                function add(t) {
+                    t = t.trim();
+                    if (t && !has(t)) selected.push(t);
+                    input.value = '';
+                    sync();
+                    menu.classList.add('d-none');
+                }
+
+                input.addEventListener('focus', showMenu);
+                input.addEventListener('input', showMenu);
+                input.addEventListener('blur', () => setTimeout(() => menu.classList.add('d-none'), 150));
+                input.addEventListener('keydown', e => {
+                    if (e.key === 'Enter' || e.key === ',') {
+                        e.preventDefault();
+                        add(input.value);
+                    }
+                });
+
+                card.addPending = () => { if (input.value.trim()) add(input.value); };
+                sync();
+            });
+
+            document.getElementById('prefForm').addEventListener('submit', () => {
+                cards.forEach(c => { if (!c.classList.contains('d-none')) c.addPending(); });
+            });
+
+            refresh();
+        })();
     </script>
 }

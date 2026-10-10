@@ -5,16 +5,26 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using TrendPredictionWeb.Models;
 using TrendPredictionWeb.Models.ViewModels;
+using TrendPredictionWeb.Services;
 
 [Authorize]
 public class PreferencesController : Controller
 {
     private readonly TrendPredictionDbContext _db;
-    public PreferencesController(TrendPredictionDbContext db) => _db = db;
+    private readonly KeywordValidationClient _validator;
+    private readonly double _threshold;
+
+    public PreferencesController(
+        TrendPredictionDbContext db, KeywordValidationClient validator, IConfiguration config)
+    {
+        _db = db;
+        _validator = validator;
+        _threshold = config.GetValue("KeywordValidation:Threshold", 0.25);
+    }
 
     private int CurrentUserId => int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
 
-    // 2.1 عرض الفئات + التفضيلات المحفوظة (للتعديل)
+    // 2.1 عرض الفئات + التفضيلات المحفوظة
     [HttpGet]
     public async Task<IActionResult> Index()
         => View(await BuildModelAsync(CurrentUserId, null, null));
@@ -28,9 +38,9 @@ public class PreferencesController : Controller
         var postedCats = model.Categories.Where(c => c.Selected).Select(c => c.CategoryId).ToHashSet();
         var postedText = model.Categories.ToDictionary(c => c.CategoryId, c => c.KeywordsText ?? "");
 
-        async Task<IActionResult> Fail(string message)
+        async Task<IActionResult> Fail(params string[] messages)
         {
-            ModelState.AddModelError("", message);
+            foreach (var m in messages) ModelState.AddModelError("", m);
             return View(await BuildModelAsync(userId, postedCats, postedText));
         }
 
@@ -38,8 +48,10 @@ public class PreferencesController : Controller
         if (postedCats.Count == 0)
             return await Fail("Please select at least one category.");
 
-        var validCount = await _db.Categories.CountAsync(c => postedCats.Contains(c.CategoryId));
-        if (validCount != postedCats.Count)
+        var cats = await _db.Categories
+            .Where(c => postedCats.Contains(c.CategoryId))
+            .ToDictionaryAsync(c => c.CategoryId);
+        if (cats.Count != postedCats.Count)
             return await Fail("One of the selected categories is invalid.");
 
         var termsByCat = new Dictionary<int, List<string>>();
@@ -50,65 +62,69 @@ public class PreferencesController : Controller
                 .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
 
             var bad = terms.FirstOrDefault(t => t.Length < 2 || t.Length > 150 ||
-                                                !Regex.IsMatch(t, @"^[\p{L}\p{N}\s\-&']+$"));
+                                                !Regex.IsMatch(t, @"^[A-Za-z0-9\s\-&'ğüşöçıİĞÜŞÖÇ]+$"));
             if (bad != null)
-                return await Fail($"Invalid keyword: \"{bad}\". Use letters, numbers, spaces, - or & (2 to 150 characters).");
+                return await Fail($"Invalid keyword: \"{bad}\". Please use English letters, numbers, spaces, - or & only (2 to 150 characters).");
 
             termsByCat[catId] = terms;
         }
 
         var allKeywords = await _db.Keywords
-            .Where(k => postedCats.Contains(k.CategoryId) && k.Status == "Active")
+            .Where(k => postedCats.Contains(k.CategoryId))
             .ToListAsync();
 
-        // 2.4 Analyze Keyword Matching + 2.5 Determine Match Level (لكل فئة)
         var desiredByCat = new Dictionary<int, List<Keyword>>();
         var toCreate = new List<Keyword>();
         var rejected = new List<string>();
-        var warnings = new List<string>();
 
         foreach (var (catId, terms) in termsByCat)
         {
-            var desired = new List<Keyword>();
+            var cat = cats[catId];
             var catKeywords = allKeywords.Where(k => k.CategoryId == catId).ToList();
+            var examples = catKeywords
+                .Where(k => k.KeywordType == "Predefined" && k.Status == "Active")
+                .Select(k => k.Keyword1).ToList();
+            var desired = new List<Keyword>();
 
             foreach (var term in terms)
             {
-                var full = catKeywords.FirstOrDefault(k =>
+                var existingKw = catKeywords.FirstOrDefault(k =>
                     k.Keyword1.Equals(term, StringComparison.OrdinalIgnoreCase));
-                if (full != null) { desired.Add(full); continue; }          // Full match
-
-                var partial = catKeywords.FirstOrDefault(k =>
-                    k.KeywordType == "Predefined" &&
-                    (k.Keyword1.Contains(term, StringComparison.OrdinalIgnoreCase) ||
-                     term.Contains(k.Keyword1, StringComparison.OrdinalIgnoreCase)));
-                if (partial != null)                                        // Partial match
+                if (existingKw != null)
                 {
-                    var nk = new Keyword
-                    {
-                        CategoryId = catId,
-                        Keyword1 = term,
-                        KeywordType = "Custom",
-                        CreatedByUserId = userId,
-                        Status = "Active",
-                        CreatedAt = DateTime.Now
-                    };
-                    toCreate.Add(nk);
-                    desired.Add(nk);
-                    warnings.Add($"\"{term}\" is only partially related to \"{partial.Keyword1}\".");
+                    if (existingKw.Status == "Active") desired.Add(existingKw);
+                    else rejected.Add($"\"{term}\" is currently unavailable.");
                     continue;
                 }
 
-                rejected.Add(term);                                         // No match
+                var score = await _validator.GetScoreAsync(term, cat.Name, cat.Description, examples);
+                if (score == null)
+                    return await Fail("The keyword validation service is not available right now. Please try again later.");
+
+                if (score < _threshold)
+                {
+                    rejected.Add($"\"{term}\" is not related to the category \"{cat.Name}\".");
+                    continue;
+                }
+
+                var nk = new Keyword
+                {
+                    CategoryId = catId,
+                    Keyword1 = term,
+                    KeywordType = "UserDefined",
+                    CreatedByUserId = userId,
+                    Status = "Active",
+                    CreatedAt = DateTime.Now
+                };
+                toCreate.Add(nk);
+                desired.Add(nk);
             }
             desiredByCat[catId] = desired;
         }
 
         if (rejected.Count > 0)
-            return await Fail("The keyword(s) \"" + string.Join("\", \"", rejected) +
-                              "\" may not match their category. Please pick from the suggestions or try different keywords.");
+            return await Fail(rejected.ToArray());
 
-        // 2.6 Store Preferences
         var existing = await _db.Preferences.Include(p => p.Keywords)
             .Where(p => p.UserId == userId).ToListAsync();
 
@@ -131,10 +147,16 @@ public class PreferencesController : Controller
                 if (!pref.Keywords.Contains(k)) pref.Keywords.Add(k);
         }
 
-        await _db.SaveChangesAsync();
+        try
+        {
+            await _db.SaveChangesAsync();
+        }
+        catch (DbUpdateException)
+        {
+            return await Fail("Could not save your preferences. Please try again.");
+        }
 
         TempData["Success"] = "Preferences saved.";
-        if (warnings.Count > 0) TempData["Warning"] = string.Join(" ", warnings);
         return RedirectToAction("Index", "Home");
     }
 

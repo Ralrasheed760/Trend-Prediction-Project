@@ -1,31 +1,104 @@
 html {
-  font-size: 14px;
+    font-size: 14px;
 }
 
 @media (min-width: 768px) {
-  html {
-    font-size: 16px;
-  }
+    html {
+        font-size: 16px;
+    }
 }
 
 .btn:focus, .btn:active:focus, .btn-link.nav-link:focus, .form-control:focus, .form-check-input:focus {
-  box-shadow: 0 0 0 0.1rem white, 0 0 0 0.25rem #258cfb;
+    box-shadow: 0 0 0 0.1rem white, 0 0 0 0.25rem #1f2a5a !important;
+    border-color: #1f2a5a !important;
 }
 
 html {
-  position: relative;
-  min-height: 100%;
+    position: relative;
+    min-height: 100%;
 }
 
 body {
-  margin-bottom: 60px;
+    margin-bottom: 60px;
 }
 
 .form-floating > .form-control-plaintext::placeholder, .form-floating > .form-control::placeholder {
-  color: var(--bs-secondary-color);
-  text-align: end;
+    color: var(--bs-secondary-color);
+    text-align: end;
 }
 
 .form-floating > .form-control-plaintext:focus::placeholder, .form-floating > .form-control:focus::placeholder {
-  text-align: start;
+    text-align: start;
 }
+
+.app-bar {
+    background: linear-gradient(90deg, #1f2a5a, #3b3fa8);
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15);
+}
+
+.app-gradient-bg {
+    background: linear-gradient(90deg, #1f2a5a, #3b3fa8) !important;
+    color: #ffffff !important;
+    border: none !important;
+}
+
+    .app-gradient-bg:hover {
+        background: linear-gradient(90deg, #161e40, #2f338a) !important;
+        color: #ffffff !important;
+    }
+
+.cat-card, .card, .card-body, .kw-box {
+    overflow: visible !important;
+}
+
+.kw-chips {
+    max-height: none !important;
+    overflow-y: visible !important;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    padding-top: 0.5rem;
+}
+
+.kw-menu {
+    position: absolute !important;
+    top: 100% !important;
+    left: 0 !important;
+    right: 0 !important;
+    z-index: 99999 !important;
+    max-height: 250px !important;
+    overflow-y: auto !important;
+    background-color: #ffffff !important;
+    border: 1px solid rgba(0,0,0,0.15) !important;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2) !important;
+}
+
+.admin-stat-box {
+    background: linear-gradient(135deg, #1f2a5a, #2c366b) !important;
+    border: 1px solid rgba(255, 255, 255, 0.1) !important;
+    border-radius: 14px !important;
+    padding: 28px 20px !important;
+    color: #ffffff !important;
+    text-align: center;
+    box-shadow: 0 6px 16px rgba(31, 42, 90, 0.25) !important;
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+    .admin-stat-box:hover {
+        transform: translateY(-3px);
+        box-shadow: 0 8px 20px rgba(31, 42, 90, 0.35) !important;
+    }
+
+    .admin-stat-box .stat-number {
+        font-size: 2.4rem !important;
+        font-weight: 700 !important;
+        color: #ffffff !important;
+        margin-bottom: 6px !important;
+    }
+
+    .admin-stat-box .stat-label {
+        font-size: 1.05rem !important;
+        font-weight: 500 !important;
+        color: #d1d5db !important;
+        margin: 0 !important;
+    }

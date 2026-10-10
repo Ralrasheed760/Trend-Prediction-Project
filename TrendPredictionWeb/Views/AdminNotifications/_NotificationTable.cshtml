@@ -1,0 +1,47 @@
+﻿@model TrendPredictionWeb.Models.ViewModels.NotificationListViewModel
+
+<div class="table-responsive">
+    <table class="table table-striped align-middle">
+        <thead>
+            <tr><th>ID</th><th>User</th><th>Trend</th><th>Message</th><th>Date</th><th>Status</th><th></th></tr>
+        </thead>
+        <tbody>
+            @foreach (var n in Model.Items)
+            {
+                <tr>
+                    <td>@n.NotificationId</td>
+                    <td>@n.UserEmail</td>
+                    <td>#@n.TrendId</td>
+                    <td>@(n.Message.Length > 80 ? n.Message.Substring(0, 80) + "..." : n.Message)</td>
+                    <td>@n.CreatedAt.ToString("yyyy-MM-dd HH:mm")</td>
+                    <td><span class="badge @(n.IsRead ? "bg-secondary" : "bg-primary")">@(n.IsRead ? "Read" : "Unread")</span></td>
+                    <td class="text-end">
+                        <form asp-action="Delete" method="post" class="d-inline"
+                              onsubmit="return confirm('Delete this notification?');">
+                            <input type="hidden" name="id" value="@n.NotificationId" />
+                            <input type="hidden" name="status" value="@Model.Status" />
+                            <input type="hidden" name="search" value="@Model.Search" />
+                            <input type="hidden" name="page" value="@Model.Page" />
+                            <button type="submit" class="btn btn-sm btn-outline-danger">Delete</button>
+                        </form>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
+
+@if (Model.TotalPages > 1)
+{
+    <nav>
+        <ul class="pagination">
+            <li class="page-item @(Model.Page <= 1 ? "disabled" : "")">
+                <a class="page-link" asp-action="Index" asp-route-page="@(Model.Page - 1)" asp-route-status="@Model.Status" asp-route-search="@Model.Search">Previous</a>
+            </li>
+            <li class="page-item disabled"><span class="page-link">@Model.Page / @Model.TotalPages</span></li>
+            <li class="page-item @(Model.Page >= Model.TotalPages ? "disabled" : "")">
+                <a class="page-link" asp-action="Index" asp-route-page="@(Model.Page + 1)" asp-route-status="@Model.Status" asp-route-search="@Model.Search">Next</a>
+            </li>
+        </ul>
+    </nav>
+}

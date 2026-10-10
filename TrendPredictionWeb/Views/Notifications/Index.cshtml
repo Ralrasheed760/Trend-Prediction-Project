@@ -1,0 +1,12 @@
+﻿@model TrendPredictionWeb.Models.ViewModels.NotificationListViewModel
+@{
+    ViewData["Title"] = "Notifications";
+}
+
+<partial name="_NotificationAlerts" />
+
+<partial name="_NotificationHeader" model="Model" />
+
+<partial name="_NotificationList" model="Model" />
+
+<partial name="_NotificationPagination" model="Model" />

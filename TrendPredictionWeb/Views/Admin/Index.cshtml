@@ -1,52 +1,54 @@
-﻿@{
+﻿@model dynamic
+@{
     ViewData["Title"] = "Admin Dashboard";
 }
 
-@if (TempData["Success"] != null)
-{
-    <div class="alert alert-success">@TempData["Success"]</div>
-}
+<div class="mx-auto my-4" style="max-width: 1000px;">
+    <div class="text-center mb-5">
+        <h2 class="fw-bold mb-2">Admin Dashboard</h2>
+        <p class="text-muted">
+            Manage system users, monitor notifications, and review database data sources.
+        </p>
+    </div>
 
-@if (TempData["Error"] != null)
-{
-    <div class="alert alert-danger">@TempData["Error"]</div>
-}
+    <partial name="_AdminAlerts" />
 
-<h3 class="mb-3">Admin Dashboard</h3>
-
-<div class="row g-3 mb-4">
-    <div class="col-md-3">
-        <div class="card text-center">
-            <div class="card-body">
-                <div class="fs-2">@ViewBag.TotalUsers</div>
-                <div class="text-muted">Total users</div>
+    <div class="mb-5">
+        <div class="row g-4">
+            <div class="col-md-3 col-sm-6">
+                <div class="admin-stat-box">
+                    <div class="stat-number">6</div>
+                    <div class="stat-label">Total users</div>
+                </div>
+            </div>
+            <div class="col-md-3 col-sm-6">
+                <div class="admin-stat-box">
+                    <div class="stat-number">6</div>
+                    <div class="stat-label">Active</div>
+                </div>
+            </div>
+            <div class="col-md-3 col-sm-6">
+                <div class="admin-stat-box">
+                    <div class="stat-number">0</div>
+                    <div class="stat-label">Suspended</div>
+                </div>
+            </div>
+            <div class="col-md-3 col-sm-6">
+                <div class="admin-stat-box">
+                    <div class="stat-number">7 / 41</div>
+                    <div class="stat-label">Categories / Keywords</div>
+                </div>
             </div>
         </div>
     </div>
-    <div class="col-md-3">
-        <div class="card text-center">
-            <div class="card-body">
-                <div class="fs-2 text-success">@ViewBag.ActiveUsers</div>
-                <div class="text-muted">Active</div>
-            </div>
-        </div>
-    </div>
-    <div class="col-md-3">
-        <div class="card text-center">
-            <div class="card-body">
-                <div class="fs-2 text-danger">@ViewBag.SuspendedUsers</div>
-                <div class="text-muted">Suspended</div>
-            </div>
-        </div>
-    </div>
-    <div class="col-md-3">
-        <div class="card text-center">
-            <div class="card-body">
-                <div class="fs-2">@ViewBag.Categories / @ViewBag.Keywords</div>
-                <div class="text-muted">Categories / Keywords</div>
-            </div>
+
+    <div class="text-center mt-5">
+        <div class="d-flex justify-content-center gap-3 flex-wrap">
+            <a asp-action="Users" class="btn app-gradient-bg btn-lg px-4 py-3 shadow-sm fw-bold rounded-pill">Manage users</a>
+
+            <a asp-controller="AdminNotifications" asp-action="Index" class="btn app-gradient-bg btn-lg px-4 py-3 shadow-sm fw-bold rounded-pill">System notifications</a>
+
+            <a asp-controller="AdminDataSources" asp-action="Index" class="btn app-gradient-bg btn-lg px-4 py-3 shadow-sm fw-bold rounded-pill">Data sources</a>
         </div>
     </div>
 </div>
-
-<a asp-action="Users" class="btn btn-primary">Manage users</a>

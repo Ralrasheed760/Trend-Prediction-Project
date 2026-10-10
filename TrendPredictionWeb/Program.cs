@@ -3,6 +3,8 @@ using TrendPredictionWeb.Models;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Identity;
 using AppUser = TrendPredictionWeb.Models.User;
+using TrendPredictionWeb.Services;
+using Microsoft.AspNetCore.HttpOverrides; 
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -22,10 +24,26 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
     });
 
 builder.Services.AddScoped<IPasswordHasher<AppUser>, PasswordHasher<AppUser>>();
+builder.Services.AddSingleton<EmailConfirmationTokenService>();
+builder.Services.AddScoped<IAppEmailSender, SmtpEmailSender>();
+
+builder.Services.AddHttpClient<KeywordValidationClient>(client =>
+{
+    client.BaseAddress = new Uri(builder.Configuration["KeywordValidation:BaseUrl"]!);
+    client.Timeout = TimeSpan.FromSeconds(
+        builder.Configuration.GetValue("KeywordValidation:TimeoutSeconds", 30));
+});
 
 var app = builder.Build();
 
 // Configure the HTTP request pipeline.
+
+// **هنا تم إضافة إعدادات التقاط الرأس البروكسي الخاص بـ ngrok في البداية**
+app.UseForwardedHeaders(new ForwardedHeadersOptions
+{
+    ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto
+});
+
 if (!app.Environment.IsDevelopment())
 {
     app.UseExceptionHandler("/Home/Error");
@@ -35,11 +53,9 @@ if (!app.Environment.IsDevelopment())
 
 app.UseHttpsRedirection();
 app.UseRouting();
-
 app.UseAuthentication();
 app.UseAuthorization();
-
-app.MapStaticAssets(); 
+app.MapStaticAssets();
 
 app.MapControllerRoute(
     name: "default",

@@ -1,0 +1,76 @@
+﻿<script>
+    document.querySelectorAll('.cat-card').forEach(card => {
+        const check = card.querySelector('.cat-check');
+        const box = card.querySelector('.kw-box');
+        const input = box.querySelector('.kw-input');
+        const menu = box.querySelector('.kw-menu');
+        const chips = box.querySelector('.kw-chips');
+        const hidden = box.querySelector('.kw-hidden');
+        const all = JSON.parse(box.querySelector('.kw-suggestions').textContent);
+        let selected = hidden.value ? hidden.value.split(',').map(s => s.trim()).filter(Boolean) : [];
+
+        const has = t => selected.some(s => s.toLowerCase() === t.toLowerCase());
+
+        function sync() {
+            hidden.value = selected.join(',');
+            chips.innerHTML = '';
+            selected.forEach(t => {
+                const chip = document.createElement('span');
+                chip.className = 'badge bg-primary d-flex align-items-center gap-1';
+                chip.textContent = t;
+                const x = document.createElement('button');
+                x.type = 'button';
+                x.className = 'btn-close btn-close-white btn-sm';
+                x.style.fontSize = '0.6rem';
+                x.addEventListener('click', () => { selected = selected.filter(s => s !== t); sync(); });
+                chip.appendChild(x);
+                chips.appendChild(chip);
+            });
+        }
+
+        function showMenu() {
+            const q = input.value.trim().toLowerCase();
+            const items = all.filter(k => !has(k) && k.toLowerCase().includes(q));
+            menu.innerHTML = '';
+            items.forEach(k => {
+                const b = document.createElement('button');
+                b.type = 'button';
+                b.className = 'list-group-item list-group-item-action';
+                b.textContent = k;
+                b.addEventListener('mousedown', e => { e.preventDefault(); add(k); });
+                menu.appendChild(b);
+            });
+            menu.classList.toggle('d-none', items.length === 0);
+        }
+
+        function add(t) {
+            t = t.trim();
+            if (t && !has(t)) selected.push(t);
+            input.value = '';
+            sync();
+            showMenu();
+        }
+
+        function toggleCat() {
+            input.disabled = !check.checked;
+            box.style.opacity = check.checked ? '1' : '0.5';
+            if (!check.checked) menu.classList.add('d-none');
+        }
+
+        input.addEventListener('focus', showMenu);
+        input.addEventListener('input', showMenu);
+        input.addEventListener('blur', () => setTimeout(() => menu.classList.add('d-none'), 120));
+        input.addEventListener('keydown', e => {
+            if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); add(input.value); }
+        });
+        check.addEventListener('change', toggleCat);
+
+        card.addPending = () => { if (input.value.trim()) add(input.value); };
+        sync();
+        toggleCat();
+    });
+
+    document.getElementById('prefForm').addEventListener('submit', () => {
+        document.querySelectorAll('.cat-card').forEach(c => c.addPending && c.addPending());
+    });
+</script>

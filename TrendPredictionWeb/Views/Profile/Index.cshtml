@@ -1,0 +1,29 @@
+﻿@model TrendPredictionWeb.Models.ViewModels.ProfilePageViewModel
+@{
+    ViewData["Title"] = "My Account";
+}
+
+<div class="mx-auto my-4" style="max-width: 1000px;">
+    <div class="text-center mb-5">
+        <h2 class="fw-bold mb-2">My Account</h2>
+        <p class="text-muted">
+            Manage your account details and update your password securely.
+        </p>
+    </div>
+
+    <partial name="_ProfileAlerts" />
+
+    <div class="row g-4">
+        <div class="col-md-6">
+            <partial name="_ProfileDetailsCard" model="Model" />
+        </div>
+
+        <div class="col-md-6">
+            <partial name="_ChangePasswordCard" model="Model" />
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}
