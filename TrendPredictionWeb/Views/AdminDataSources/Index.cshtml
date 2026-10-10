@@ -1,0 +1,10 @@
+﻿@model List<TrendPredictionWeb.Models.ViewModels.DataSourceRow>
+@{
+    ViewData["Title"] = "Data Sources";
+}
+
+<partial name="_DataSourceAlerts" />
+
+<partial name="_DataSourceTable" model="Model" />
+
+<a asp-controller="Admin" asp-action="Index" class="btn btn-link">Back to dashboard</a>

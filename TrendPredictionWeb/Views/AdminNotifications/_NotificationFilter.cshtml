@@ -1,0 +1,11 @@
+﻿@model TrendPredictionWeb.Models.ViewModels.NotificationListViewModel
+
+<form method="get" class="d-flex gap-2 mb-3">
+    <select name="status" class="form-select" style="max-width:160px;">
+        <option value="" selected="@(string.IsNullOrEmpty(Model.Status))">All</option>
+        <option value="unread" selected="@(Model.Status == "unread")">Unread</option>
+        <option value="read" selected="@(Model.Status == "read")">Read</option>
+    </select>
+    <input name="search" value="@Model.Search" class="form-control" placeholder="Search by user email" />
+    <button type="submit" class="btn btn-outline-secondary">Filter</button>
+</form>

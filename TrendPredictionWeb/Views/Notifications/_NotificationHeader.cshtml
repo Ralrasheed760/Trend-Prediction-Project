@@ -1,0 +1,13 @@
+﻿@model TrendPredictionWeb.Models.ViewModels.NotificationListViewModel
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h3 class="mb-0">Notifications</h3>
+    <div class="d-flex gap-2">
+        <a asp-action="Index" asp-route-unreadOnly="@(!Model.UnreadOnly)" class="btn btn-sm btn-outline-secondary">
+            @(Model.UnreadOnly ? "Show all" : "Show unread only")
+        </a>
+        <form asp-action="MarkAllRead" method="post">
+            <button type="submit" class="btn btn-sm btn-outline-primary">Mark all as read</button>
+        </form>
+    </div>
+</div>

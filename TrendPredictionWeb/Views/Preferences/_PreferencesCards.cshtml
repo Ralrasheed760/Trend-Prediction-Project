@@ -1,0 +1,32 @@
+﻿@model TrendPredictionWeb.Models.ViewModels.PreferencesViewModel
+
+<div class="row">
+    @for (int i = 0; i < Model.Categories.Count; i++)
+    {
+        <div class="col-md-6 mb-3">
+            <div class="card h-100 cat-card">
+                <div class="card-body">
+                    <input type="hidden" asp-for="Categories[i].CategoryId" />
+
+                    <div class="form-check mb-1">
+                        <input asp-for="Categories[i].Selected" class="form-check-input cat-check" />
+                        <label class="form-check-label fw-bold" for="Categories_@(i)__Selected">
+                            @Model.Categories[i].Name
+                        </label>
+                    </div>
+                    <small class="text-muted d-block mb-2">@Model.Categories[i].Description</small>
+
+                    <div class="kw-box position-relative">
+                        <div class="kw-chips d-flex flex-wrap gap-1 mb-2"></div>
+                        <input type="text" class="form-control kw-input" autocomplete="off"
+                               placeholder="Click to see keywords..." />
+                        <div class="kw-menu list-group position-absolute w-100 shadow d-none"
+                             style="z-index:20; max-height:200px; overflow-y:auto;"></div>
+                        <input asp-for="Categories[i].KeywordsText" type="hidden" class="kw-hidden" />
+                        <script type="application/json" class="kw-suggestions">@Json.Serialize(Model.Categories[i].Suggestions)</script>
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+</div>

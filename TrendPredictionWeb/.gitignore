@@ -1,0 +1,30 @@
+# Visual Studio / IDE files
+.vs/
+*.suo
+*.user
+*.userosscache
+*.sln.docstates
+
+# Build and Output directories
+bin/
+obj/
+[Bb]in/
+[Oo]bj/
+
+# Python cache and virtual environments
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.venv/
+env/
+venv/
+
+# Environment and Sensitive Settings
+appsettings.Development.json
+appsettings.Production.json
+*.local
+
+# OS generated files
+.DS_Store
+Thumbs.db

@@ -1,0 +1,21 @@
+﻿@model string
+@{
+    ViewData["Title"] = "Email confirmation";
+    Layout = "_AuthLayout";
+}
+
+@if (Model == "success")
+{
+    <div class="alert alert-success">Your email has been confirmed and your account is now active.</div>
+    <a asp-action="Login" class="btn btn-primary w-100">Go to login</a>
+}
+else if (Model == "already")
+{
+    <div class="alert alert-info">This account is already confirmed.</div>
+    <a asp-action="Login" class="btn btn-primary w-100">Go to login</a>
+}
+else
+{
+    <div class="alert alert-danger">This confirmation link is invalid or has expired.</div>
+    <a asp-action="ResendConfirmation" class="btn btn-outline-primary w-100">Request a new link</a>
+}
