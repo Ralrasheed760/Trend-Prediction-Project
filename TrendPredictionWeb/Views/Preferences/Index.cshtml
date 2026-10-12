@@ -1,196 +1,639 @@
 ﻿@model TrendPredictionWeb.Models.ViewModels.PreferencesViewModel
 @{
-    ViewData["Title"] = "Preferences";
+    ViewData["Title"] = "My Interests";
+    var isFirstTime = !Model.Categories.Any(c => c.Selected) && ViewData.ModelState.ErrorCount == 0;
+    var topicCount = Model.Categories.Count;
+    var userName = User.Identity?.Name ?? "";
+
+    var txtTopicsEffect = "We show trends and alerts for those topics.";
+    var txtWithKeywords = "We focus on your keywords inside that topic.";
+    var txtWithoutKeywords = "You still see the whole topic.";
 }
 
-<div class="mx-auto my-4" style="max-width: 800px;">
-    <div class="text-center mb-5">
-        <h2 class="fw-bold mb-2">My Interests</h2>
-        <p class="text-muted">
-            Select the categories you care about, then add keywords for each category to customize your experience.
-        </p>
+@functions {
+    static string Short(string? d)
+    {
+        if (string.IsNullOrWhiteSpace(d)) return "";
+        d = d.Trim();
+        const string prefix = "Trends related to ";
+        if (d.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) d = d.Substring(prefix.Length);
+        return char.ToUpper(d[0]) + d.Substring(1);
+    }
+}
+
+<style>
+    .pref-page { max-width: 850px; font-size: 1.125rem; color: #1b1f3b; }
+    .pref-title { font-size: 2.2rem; font-weight: 800; }
+    .pref-sub { font-size: 1.2rem; color: #374151; margin-bottom: .25rem; }
+    .pref-h2 { font-size: 1.45rem; font-weight: 700; }
+    .pref-hint { color: #4b5563; margin-bottom: 1rem; }
+    .optional-tag { display: inline-block; font-size: .85rem; font-weight: 600; background: #e5e7eb; color: #374151; border-radius: 999px; padding: 2px 10px; margin-left: 6px; vertical-align: middle; }
+    .count-pill { background: #e5e7eb; color: #374151; border-radius: 999px; padding: 6px 16px; font-weight: 700; }
+    .count-pill.ok { background: #dcfce7; color: #166534; }
+
+    /* شريط القواعد الظاهر دائماً */
+    .rules { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin: 14px 0; }
+    .rule { background: #eef0ff; border: 1px solid #c7cbf0; color: #1f2a5a; border-radius: 999px; padding: 6px 16px; font-size: 1rem; }
+    .rule strong { margin-right: 4px; }
+
+    /* زر التعليمات بنفسجي متناسق */
+    .btn-help-custom {
+        background: #3b3fa8;
+        color: #fff;
+        border: none;
+        border-radius: 999px;
+        padding: 10px 24px;
+        font-weight: 700;
+        box-shadow: 0 4px 12px rgba(59, 63, 168, 0.25);
+        transition: background 0.15s;
+    }
+    .btn-help-custom:hover { background: #2f328a; color: #fff; }
+
+    /* أزرار الموقع الموحدة (بنفسجي الأدمن) */
+    .btn-app-purple {
+        background: #3b3fa8 !important;
+        color: #fff !important;
+        border: none !important;
+        box-shadow: 0 4px 12px rgba(59, 63, 168, 0.2);
+    }
+    .btn-app-purple:hover {
+        background: #2f328a !important;
+    }
+
+    /* البوكس المنسدل للمواضيع */
+    .cat-dropdown-toggle {
+        width: 100%;
+        padding: 16px 20px;
+        background: #fff;
+        border: 2px solid #3b3fa8;
+        border-radius: 14px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        font-size: 1.2rem;
+        font-weight: 700;
+        color: #1b1f3b;
+        cursor: pointer;
+        transition: border-color .15s, box-shadow .15s;
+    }
+    .cat-dropdown-toggle:hover { border-color: #2a2d80; box-shadow: 0 4px 12px rgba(59, 63, 168, 0.15); }
+    .cat-dropdown-panel {
+        background: #f8fafc;
+        border: 2px solid #d0d5e2;
+        border-radius: 14px;
+        padding: 12px;
+        margin-top: 8px;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        max-height: 480px;
+        overflow-y: auto;
+    }
+    .cat-dropdown-panel.d-none { display: none; }
+
+    /* بطاقات المواضيع مستطيلة وتحت بعضها */
+    .cat-tile { position: relative; display: block; margin: 0; cursor: pointer; }
+    .cat-check { position: absolute; opacity: 0; width: 1px; height: 1px; }
+    .cat-body { position: relative; display: block; min-height: 80px; padding: 14px 56px 14px 62px; background: #fff; border: 2px solid #d0d5e2; border-radius: 12px; transition: border-color .15s, background .15s; }
+    .cat-body::before { content: ""; position: absolute; left: 16px; top: 18px; width: 28px; height: 28px; border: 2px solid #9aa3bd; border-radius: 8px; background: #fff; }
+    .cat-tile:hover .cat-body { border-color: #3b3fa8; }
+    .cat-check:checked ~ .cat-body { border-color: #3b3fa8; background: #eef0ff; }
+    .cat-check:checked ~ .cat-body::before { background: #3b3fa8; border-color: #3b3fa8; }
+    .cat-check:checked ~ .cat-body::after { content: "\2713"; position: absolute; left: 23px; top: 15px; color: #fff; font-size: 1.3rem; font-weight: 800; }
+    .cat-check:focus-visible ~ .cat-body { outline: 3px solid #f59e0b; outline-offset: 2px; }
+    .cat-name { display: block; font-size: 1.2rem; font-weight: 700; color: #1b1f3b; }
+    .cat-desc { display: block; color: #4b5563; font-size: 0.98rem; margin-top: 2px; }
+
+    /* زر "؟" لكل موضوع وتعديل لون الـ Hover إلى البنفسجي الراقي */
+    .help-wrap { position: relative; }
+    .help-btn { position: absolute; top: 16px; right: 16px; z-index: 5; width: 32px; height: 32px; border-radius: 50%; border: 2px solid #3b3fa8; background: #fff; color: #3b3fa8; font-size: 1rem; font-weight: 800; line-height: 1; cursor: pointer; }
+    .help-btn:hover, .help-btn[aria-expanded="true"] { background: #3b3fa8; color: #fff; }
+    .help-btn:focus-visible { outline: 3px solid #f59e0b; outline-offset: 2px; }
+    
+    .help-pop { 
+        position: absolute; 
+        z-index: 40; 
+        left: 0; 
+        right: 0; 
+        top: calc(100% + 6px); 
+        padding: 14px 16px; 
+        background: #2e1a47; /* لون بنفسجي غامق وراقي بدل الأسود */
+        color: #fff; 
+        font-size: .95rem; 
+        line-height: 1.45; 
+        border-radius: 12px; 
+        box-shadow: 0 10px 30px rgba(46, 26, 71, 0.35); 
+        border: 1px solid rgba(255, 255, 255, 0.15);
+    }
+    .help-pop[hidden] { display: none; }
+    .help-pop strong { display: block; margin-top: 8px; color: #ffd700; font-size: .8rem; letter-spacing: .04em; text-transform: uppercase; }
+    .help-pop strong:first-child { margin-top: 0; }
+
+    /* بطاقات الكلمات */
+    .kw-card { background: #fff; border: 1px solid #d0d5e2; border-left: 6px solid #3b3fa8; border-radius: 12px; padding: 18px; margin-bottom: 16px; }
+    .kw-head { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+    .kw-title { font-size: 1.3rem; font-weight: 700; }
+    .kw-note { font-size: .95rem; color: #4b5563; margin: 4px 0 12px; }
+    .kw-label { font-weight: 600; margin: 8px 0 6px; }
+    .kw-suggest, .kw-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+    .kw-suggest-btn { background: #fff; border: 2px solid #3b3fa8; color: #3b3fa8; border-radius: 999px; padding: 6px 16px; font-size: 1rem; font-weight: 600; cursor: pointer; }
+    .kw-suggest-btn:hover { background: #eef0ff; }
+    .kw-none, .kw-empty { color: #6b7280; font-size: 1rem; }
+    .kw-chip { display: inline-flex; align-items: center; gap: 8px; background: #3b3fa8; color: #fff; border-radius: 999px; padding: 6px 8px 6px 16px; font-weight: 600; }
+    .kw-remove { background: rgba(255, 255, 255, .25); color: #fff; border: 0; border-radius: 50%; width: 28px; height: 28px; font-size: 1.2rem; line-height: 1; cursor: pointer; }
+    .kw-remove:hover { background: rgba(255, 255, 255, .45); }
+
+    /* الملخص الحي */
+    .summary-box { margin-top: 28px; padding: 16px 20px; background: #f8fafc; border: 2px solid #d0d5e2; border-radius: 14px; }
+    .summary-box h3 { font-size: 1.25rem; font-weight: 700; margin-bottom: 8px; }
+    .summary-box ul { margin: 0 0 8px; padding-left: 22px; }
+    .summary-box li { margin-bottom: 4px; }
+    .summary-foot { color: #4b5563; font-size: .95rem; margin: 0; }
+
+    /* شريط الحفظ الثابت */
+    .save-bar { position: sticky; bottom: 0; z-index: 10; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-top: 16px; padding: 14px 0; background: #fff; border-top: 1px solid #e5e7eb; }
+    .save-status { font-weight: 600; color: #6b7280; }
+    .save-status.ok { color: #166534; }
+
+    /* النوافذ (الترحيب والشرح) */
+    .pp-overlay { position: fixed; inset: 0; z-index: 2000; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(15, 23, 60, .78); }
+    .pp-overlay[hidden] { display: none; }
+    .pp-card { width: 100%; max-width: 560px; max-height: 95vh; overflow-y: auto; background: #fff; border-radius: 20px; padding: 32px; }
+    .pp-card.wide { max-width: 680px; }
+    .pp-card h2 { font-size: 2rem; font-weight: 800; margin-bottom: 4px; }
+    .pp-dots { color: #6b7280; font-size: .95rem; margin-bottom: 8px; }
+    .welcome-slide[hidden] { display: none; }
+    .welcome-steps { list-style: none; padding: 0; margin: 22px 0; }
+    .welcome-steps li { display: flex; align-items: flex-start; gap: 16px; margin-bottom: 18px; }
+    .step-num { flex: 0 0 44px; height: 44px; display: flex; align-items: center; justify-content: center; border-radius: 50%; background: #3b3fa8; color: #fff; font-size: 1.3rem; font-weight: 800; }
+    .step-title { font-size: 1.25rem; font-weight: 700; display: block; }
+    .step-text { color: #4b5563; font-size: 1.05rem; }
+
+    /* شاشة الشرح */
+    .help-group { margin-top: 18px; }
+    .help-group h3 { font-size: 1.15rem; font-weight: 800; color: #3b3fa8; border-bottom: 2px solid #eef0ff; padding-bottom: 4px; margin-bottom: 10px; }
+    .help-group dt { font-weight: 700; margin-top: 10px; }
+    .help-group dd { margin: 2px 0 0; color: #374151; }
+</style>
+
+<div class="pref-page mx-auto">
+
+    <div class="text-center mb-3">
+        <h1 class="pref-title">My Interests</h1>
+        <p class="pref-sub">Pick the topics you follow, and we will show you their trends.</p>
+
+        <div class="rules">
+            <span class="rule"><strong>Topics:</strong> choose 1 to @topicCount</span>
+            <span class="rule"><strong>Keywords:</strong> optional</span>
+            <span class="rule"><strong>Change:</strong> any time</span>
+        </div>
+
+        <button type="button" id="helpBtn" class="btn-help-custom">How does this page work?</button>
     </div>
 
     <form method="post" id="prefForm">
-        <div asp-validation-summary="ModelOnly" class="alert alert-danger"></div>
+        <div asp-validation-summary="ModelOnly" class="alert alert-danger fs-5"></div>
 
-        <div class="mb-4">
-            <label class="form-label fw-semibold text-secondary mb-2">Categories</label>
-            <div class="position-relative" id="catPicker">
-                <button type="button" id="catToggle"
-                        class="btn btn-outline-primary btn-lg w-100 d-flex justify-content-between align-items-center shadow-sm bg-white text-dark">
-                    <span id="catToggleText" class="fw-medium">Select categories</span>
-                    <span class="text-primary">&#9662;</span>
-                </button>
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-1">
+            <h2 class="pref-h2 mb-0">1. Choose your topics</h2>
+            <span id="countPill" class="count-pill">None selected</span>
+        </div>
+        <p class="pref-hint">Click the box below to view topics. Tap ? on a topic to learn more.</p>
 
-                <div id="catPanel" class="list-group position-absolute w-100 shadow rounded-3 d-none bg-white border mt-1"
-                     style="z-index: 30; max-height: 320px; overflow-y: auto;">
-                    @for (int i = 0; i < Model.Categories.Count; i++)
-                    {
-                        <label class="list-group-item d-flex align-items-start gap-3 p-3 border-0 border-bottom m-0" style="cursor: pointer;">
+        <!-- البوكس المستطيل المنسدل للمواضيع -->
+        <div class="mb-5 position-relative">
+            <button type="button" id="catToggleBtn" class="cat-dropdown-toggle">
+                <span id="catToggleLabel">Select categories</span>
+                <span style="font-size: 0.9rem;">&#9660;</span>
+            </button>
+
+            <div id="catDropdownPanel" class="cat-dropdown-panel d-none">
+                @for (int i = 0; i < Model.Categories.Count; i++)
+                {
+                    var c = Model.Categories[i];
+                    var examples = string.Join(", ", c.Suggestions.Take(4));
+                    <div class="help-wrap">
+                        <label class="cat-tile">
                             <input type="hidden" asp-for="Categories[i].CategoryId" />
-                            <input asp-for="Categories[i].Selected" class="form-check-input mt-1 cat-check" data-index="@i" style="transform: scale(1.2);" />
-                            <div>
-                                <span class="fw-bold text-dark d-block">@Model.Categories[i].Name</span>
-                                <small class="text-muted">@Model.Categories[i].Description</small>
-                            </div>
+                            <input asp-for="Categories[i].Selected" class="cat-check" data-index="@i" />
+                            <span class="cat-body">
+                                <span class="cat-name">@c.Name</span>
+                                <span class="cat-desc">@Short(c.Description)</span>
+                            </span>
                         </label>
-                    }
-                </div>
+                        <button type="button" class="help-btn" aria-label="More about @c.Name"
+                                aria-expanded="false" aria-controls="help-@i">?</button>
+                        <div class="help-pop" id="help-@i" role="note" hidden>
+                            <strong>What is this?</strong>
+                            @Short(c.Description)
+                            @if (!string.IsNullOrEmpty(examples))
+                            {
+                                <strong>Examples</strong>
+                                @examples
+                            }
+                            <strong>Keywords here</strong>
+                            Optional. Without them, @txtWithoutKeywords.ToLower()
+                        </div>
+                    </div>
+                }
             </div>
         </div>
 
-        <div id="noCatHint" class="text-center text-muted py-4 border rounded-3 bg-light mb-4">
-            Please select at least one category from the dropdown above to start adding keywords.
-        </div>
+        <h2 class="pref-h2">2. Add keywords <span class="optional-tag">Optional</span></h2>
+        <p id="kwHint" class="pref-hint">Choose a topic above first.</p>
+        <p id="kwExplain" class="pref-hint d-none">
+            Keywords are optional. Add some to focus on what you care about, or skip them and see the whole topic.
+        </p>
 
         <div id="kwSections">
             @for (int i = 0; i < Model.Categories.Count; i++)
             {
-                <div class="card shadow-sm mb-4 kw-card d-none border-0 rounded-3 overflow-hidden" data-index="@i">
-                    <div class="card-header app-gradient-bg py-3 border-bottom">
-                        <h5 class="mb-0 fw-bold text-white">@Model.Categories[i].Name</h5>
-                        <small class="text-white-50">Add keywords for this category</small>
+                var c = Model.Categories[i];
+                <div class="kw-card d-none" data-index="@i">
+                    <div class="kw-head">
+                        <span class="kw-title">@c.Name</span>
+                        <span class="optional-tag">Optional</span>
                     </div>
-                    <div class="card-body p-4 bg-white">
-                        <div class="kw-box position-relative">
-                            <div class="input-group mb-3">
-                                <input type="text" class="form-control kw-input form-control-lg" autocomplete="off"
-                                       placeholder="Type a keyword and press Enter, or choose from suggestions..." />
-                            </div>
 
-                            <div class="kw-menu list-group position-absolute w-100 shadow rounded-3 d-none bg-white border"
-                                 style="z-index: 20; max-height: 200px; overflow-y: auto;"></div>
-
-                            <input asp-for="Categories[i].KeywordsText" type="hidden" class="kw-hidden" />
-                            <script type="application/json" class="kw-suggestions">@Json.Serialize(Model.Categories[i].Suggestions)</script>
-                        </div>
-
-                        <div class="kw-chips-container mt-3">
-                            <label class="form-label small fw-bold text-muted d-block mb-2">Added Keywords:</label>
-                            <div class="kw-chips d-flex flex-column gap-2"></div>
-                        </div>
+                    <div class="input-group mb-1">
+                        <input type="text" class="form-control form-control-lg kw-input" autocomplete="off"
+                               maxlength="150" placeholder="Type a keyword, for example Smartwatch" />
+                        <button type="button" class="btn btn-app-purple btn-lg kw-add">Add</button>
                     </div>
+                    <div class="kw-error text-danger fw-semibold" hidden></div>
+                    <p class="kw-note">Your own words are checked automatically when you save.</p>
+
+                    <div class="kw-label">Suggestions. Tap one to add it:</div>
+                    <div class="kw-suggest"></div>
+
+                    <div class="kw-label">Your keywords:</div>
+                    <div class="kw-chips"></div>
+                    <div class="kw-empty">No keywords yet. You can skip this step.</div>
+
+                    <input asp-for="Categories[i].KeywordsText" type="hidden" class="kw-hidden" />
+                    <script type="application/json" class="kw-suggestions">@Json.Serialize(c.Suggestions)</script>
                 </div>
             }
         </div>
 
-        <div class="text-center mt-4">
-            <button type="submit" class="btn app-gradient-bg btn-lg px-5 py-3 shadow fw-bold w-100 rounded-3">Save Preferences</button>
+        <div class="summary-box" aria-live="polite">
+            <h3>What you will get</h3>
+            <ul id="summaryList"></ul>
+            <p class="summary-foot">You can change this any time from Preferences.</p>
+        </div>
+
+        <div class="save-bar">
+            <div id="saveStatus" class="save-status">Choose at least 1 topic to continue.</div>
+            <button type="submit" id="saveBtn" class="btn btn-app-purple btn-lg px-5" disabled>Save preferences</button>
         </div>
     </form>
 </div>
 
+@* ===== نافذة الترحيب (للمستخدمة الجديدة فقط) ===== *@
+<div id="welcome" class="pp-overlay" role="dialog" aria-modal="true" aria-labelledby="welcomeTitle"
+     hidden="@(isFirstTime ? null : "hidden")">
+    <div class="pp-card">
+
+        <div class="welcome-slide" data-slide="0">
+            <div class="pp-dots">1 of 2</div>
+            <h2 id="welcomeTitle">Welcome@(string.IsNullOrWhiteSpace(userName) ? "" : ", " + userName)!</h2>
+            <p class="pref-sub mt-3">This system helps you spot marketing trends early.</p>
+            <p class="pref-hint">
+                We collect public data from sources like search, news, social media and video platforms,
+                and predict which topics are rising.
+            </p>
+            <p class="pref-hint">Tell us what you follow, and we show you what matters to you.</p>
+            <button type="button" id="welcomeNext" class="btn btn-app-purple btn-lg w-100 mt-2">Next</button>
+        </div>
+
+        <div class="welcome-slide" data-slide="1" hidden>
+            <div class="pp-dots">2 of 2</div>
+            <h2>How it works</h2>
+            <ol class="welcome-steps">
+                <li>
+                    <span class="step-num">1</span>
+                    <span>
+                        <span class="step-title">Choose your topics</span>
+                        <span class="step-text">Pick at least 1. Tap the ? on a topic to see examples.</span>
+                    </span>
+                </li>
+                <li>
+                    <span class="step-num">2</span>
+                    <span>
+                        <span class="step-title">Add keywords (optional)</span>
+                        <span class="step-text">Add specific words you follow, like Smartwatch. You can skip this.</span>
+                    </span>
+                </li>
+                <li>
+                    <span class="step-num">3</span>
+                    <span>
+                        <span class="step-title">See your trends</span>
+                        <span class="step-text">@txtTopicsEffect</span>
+                    </span>
+                </li>
+            </ol>
+            <button type="button" id="welcomeStart" class="btn btn-app-purple btn-lg w-100">Let's start</button>
+            <button type="button" id="welcomeBack" class="btn btn-link w-100 mt-2">Back</button>
+        </div>
+    </div>
+</div>
+
+@* ===== نافذة الشرح الكامل ===== *@
+<div id="helpModal" class="pp-overlay" role="dialog" aria-modal="true" aria-labelledby="helpTitle" hidden>
+    <div class="pp-card wide">
+        <h2 id="helpTitle">How this page works</h2>
+
+        <div class="help-group">
+            <h3>Topics</h3>
+            <dl>
+                <dt>How many topics must I choose?</dt>
+                <dd>At least 1. You can choose up to all @topicCount.</dd>
+                <dt>What if I choose no topic?</dt>
+                <dd>You cannot save. The Save button stays off until you choose one.</dd>
+                <dt>What happens when I choose topics?</dt>
+                <dd>@txtTopicsEffect</dd>
+            </dl>
+        </div>
+
+        <div class="help-group">
+            <h3>Keywords</h3>
+            <dl>
+                <dt>Are keywords required?</dt>
+                <dd>No. They are optional. Add as many as you like to each topic.</dd>
+                <dt>What if I add keywords?</dt>
+                <dd>@txtWithKeywords</dd>
+                <dt>What if I add none?</dt>
+                <dd>@txtWithoutKeywords</dd>
+                <dt>What if a keyword does not fit the topic?</dt>
+                <dd>We tell you which one. Nothing is saved until you remove or change it.</dd>
+                <dt>Which language?</dt>
+                <dd>English letters and numbers only.</dd>
+            </dl>
+        </div>
+
+        <div class="help-group">
+            <h3>Later</h3>
+            <dl>
+                <dt>Can I change my mind?</dt>
+                <dd>Yes, any time from Preferences. If you remove a topic, its keywords are removed too.</dd>
+            </dl>
+        </div>
+
+        <button type="button" id="helpClose" class="btn btn-app-purple btn-lg w-100 mt-4">Got it</button>
+    </div>
+</div>
+
 @section Scripts {
     <script>
-        (function() {
-            const picker = document.getElementById('catPicker');
-            const toggle = document.getElementById('catToggle');
-            const toggleText = document.getElementById('catToggleText');
-            const panel = document.getElementById('catPanel');
-            const hint = document.getElementById('noCatHint');
+        (function () {
+            const KW_PATTERN = /^[A-Za-z0-9\s\-&']{2,150}$/;
+
+            const LINE_WITH = n => n + (n === 1 ? ' keyword' : ' keywords') + ', we focus on them';
+            const LINE_WITHOUT = 'no keywords, you see the whole topic';
+
+            const catToggleBtn = document.getElementById('catToggleBtn');
+            const catToggleLabel = document.getElementById('catToggleLabel');
+            const catDropdownPanel = document.getElementById('catDropdownPanel');
+
             const checks = Array.from(document.querySelectorAll('.cat-check'));
             const cards = Array.from(document.querySelectorAll('.kw-card'));
+            const countPill = document.getElementById('countPill');
+            const kwHint = document.getElementById('kwHint');
+            const kwExplain = document.getElementById('kwExplain');
+            const saveBtn = document.getElementById('saveBtn');
+            const saveStatus = document.getElementById('saveStatus');
+            const summaryList = document.getElementById('summaryList');
+            const form = document.getElementById('prefForm');
 
-            toggle.addEventListener('click', () => panel.classList.toggle('d-none'));
-            document.addEventListener('click', e => {
-                if (!picker.contains(e.target)) panel.classList.add('d-none');
+            catToggleBtn.addEventListener('click', () => {
+                catDropdownPanel.classList.toggle('d-none');
             });
 
-            function refresh() {
+            function renderSummary() {
+                summaryList.innerHTML = '';
                 const chosen = checks.filter(c => c.checked);
-
-                toggleText.textContent = chosen.length === 0 ? 'Select categories'
-                    : chosen.length === 1 ? '1 category selected'
-                        : chosen.length + ' categories selected';
-
-                cards.forEach(card => {
-                    const check = checks.find(c => c.dataset.index === card.dataset.index);
-                    card.classList.toggle('d-none', !check.checked);
+                if (chosen.length === 0) {
+                    const li = document.createElement('li');
+                    li.textContent = 'Nothing chosen yet. Choose at least 1 topic.';
+                    summaryList.appendChild(li);
+                    return;
+                }
+                chosen.forEach(c => {
+                    const card = cards.find(x => x.dataset.index === c.dataset.index);
+                    const name = c.closest('.help-wrap').querySelector('.cat-name').textContent.trim();
+                    const cnt = card && card.getCount ? card.getCount() : 0;
+                    const li = document.createElement('li');
+                    const b = document.createElement('strong');
+                    b.textContent = name;
+                    li.appendChild(b);
+                    li.appendChild(document.createTextNode(': ' + (cnt > 0 ? LINE_WITH(cnt) : LINE_WITHOUT)));
+                    summaryList.appendChild(li);
                 });
+            }
 
-                hint.classList.toggle('d-none', chosen.length > 0);
+            function refresh() {
+                const n = checks.filter(c => c.checked).length;
+
+                countPill.textContent = n === 0 ? 'None selected' : n + ' selected';
+                countPill.classList.toggle('ok', n > 0);
+
+                catToggleLabel.textContent = n === 0 ? 'Select categories'
+                    : n === 1 ? '1 category selected'
+                    : n + ' categories selected';
+
+                saveBtn.disabled = n === 0;
+                saveStatus.textContent = n === 0
+                    ? 'Choose at least 1 topic to continue.'
+                    : (n === 1 ? '1 topic selected.' : n + ' topics selected.'); // تم إزالة التكرار الخاص بالكلمات بناءً على طلبك
+                saveStatus.classList.toggle('ok', n > 0);
+
+                kwHint.classList.toggle('d-none', n > 0);
+                kwExplain.classList.toggle('d-none', n === 0);
+                cards.forEach(card => {
+                    const c = checks.find(x => x.dataset.index === card.dataset.index);
+                    card.classList.toggle('d-none', !c.checked);
+                });
+                renderSummary();
             }
             checks.forEach(c => c.addEventListener('change', refresh));
 
             cards.forEach(card => {
                 const input = card.querySelector('.kw-input');
-                const menu = card.querySelector('.kw-menu');
+                const addBtn = card.querySelector('.kw-add');
+                const errorBox = card.querySelector('.kw-error');
+                const suggestBox = card.querySelector('.kw-suggest');
                 const chips = card.querySelector('.kw-chips');
+                const emptyNote = card.querySelector('.kw-empty');
                 const hidden = card.querySelector('.kw-hidden');
                 const all = JSON.parse(card.querySelector('.kw-suggestions').textContent);
                 let selected = hidden.value ? hidden.value.split(',').map(s => s.trim()).filter(Boolean) : [];
 
                 const has = t => selected.some(s => s.toLowerCase() === t.toLowerCase());
 
-                function sync() {
+                function showError(msg) {
+                    errorBox.textContent = msg;
+                    errorBox.hidden = !msg;
+                }
+
+                function renderChips() {
                     hidden.value = selected.join(',');
                     chips.innerHTML = '';
                     selected.forEach(t => {
-                        const item = document.createElement('div');
-                        item.className = 'd-flex align-items-center justify-content-between p-2 bg-light border rounded-2 shadow-sm';
-
-                        const span = document.createElement('span');
-                        span.className = 'fw-medium text-dark ps-2';
-                        span.textContent = t;
-
+                        const chip = document.createElement('span');
+                        chip.className = 'kw-chip';
+                        const label = document.createElement('span');
+                        label.textContent = t;
                         const x = document.createElement('button');
                         x.type = 'button';
-                        x.className = 'btn btn-outline-danger btn-sm border-0';
-                        x.innerHTML = '&times;';
-                        x.style.fontSize = '1.1rem';
-                        x.style.lineHeight = '1';
-                        x.addEventListener('click', () => {
-                            selected = selected.filter(s => s !== t);
-                            sync();
-                        });
-
-                        item.appendChild(span);
-                        item.appendChild(x);
-                        chips.appendChild(item);
+                        x.className = 'kw-remove';
+                        x.setAttribute('aria-label', 'Remove ' + t);
+                        x.textContent = '\u00D7';
+                        x.addEventListener('click', () => { selected = selected.filter(s => s !== t); update(); });
+                        chip.appendChild(label);
+                        chip.appendChild(x);
+                        chips.appendChild(chip);
                     });
+                    emptyNote.hidden = selected.length > 0;
                 }
 
-                function showMenu() {
+                function renderSuggestions() {
                     const q = input.value.trim().toLowerCase();
-                    const items = all.filter(k => !has(k) && k.toLowerCase().includes(q));
-                    menu.innerHTML = '';
+                    const items = all.filter(k => !has(k) && k.toLowerCase().includes(q)).slice(0, 8);
+                    suggestBox.innerHTML = '';
+                    if (items.length === 0) {
+                        const note = document.createElement('span');
+                        note.className = 'kw-none';
+                        note.textContent = q ? 'No suggestion matches. Press Add to use your own word.' : 'No more suggestions.';
+                        suggestBox.appendChild(note);
+                        return;
+                    }
                     items.forEach(k => {
                         const b = document.createElement('button');
                         b.type = 'button';
-                        b.className = 'list-group-item list-group-item-action py-2';
-                        b.textContent = k;
-                        b.addEventListener('mousedown', e => { e.preventDefault(); add(k); });
-                        menu.appendChild(b);
+                        b.className = 'kw-suggest-btn';
+                        b.textContent = '+ ' + k;
+                        b.addEventListener('click', () => add(k));
+                        suggestBox.appendChild(b);
                     });
-                    menu.classList.toggle('d-none', items.length === 0);
                 }
 
-                function add(t) {
-                    t = t.trim();
-                    if (t && !has(t)) selected.push(t);
-                    input.value = '';
-                    sync();
-                    menu.classList.add('d-none');
-                }
+                function update() { renderChips(); renderSuggestions(); renderSummary(); }
 
-                input.addEventListener('focus', showMenu);
-                input.addEventListener('input', showMenu);
-                input.addEventListener('blur', () => setTimeout(() => menu.classList.add('d-none'), 150));
-                input.addEventListener('keydown', e => {
-                    if (e.key === 'Enter' || e.key === ',') {
-                        e.preventDefault();
-                        add(input.value);
+                function add(raw) {
+                    const t = raw.trim().replace(/\s+/g, ' ');
+                    if (!t) return;
+                    if (!KW_PATTERN.test(t)) {
+                        showError('Please use English letters and numbers only (at least 2 characters).');
+                        return;
                     }
+                    showError('');
+                    if (!has(t)) selected.push(t);
+                    input.value = '';
+                    update();
+                }
+
+                addBtn.addEventListener('click', () => add(input.value));
+                input.addEventListener('input', () => { showError(''); renderSuggestions(); });
+                input.addEventListener('keydown', e => {
+                    if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); add(input.value); }
                 });
 
-                card.addPending = () => { if (input.value.trim()) add(input.value); };
-                sync();
+                card.getCount = () => selected.length;
+
+                card.addPending = () => {
+                    if (!input.value.trim()) return true;
+                    add(input.value);
+                    return !input.value;
+                };
+
+                update();
             });
 
-            document.getElementById('prefForm').addEventListener('submit', () => {
-                cards.forEach(c => { if (!c.classList.contains('d-none')) c.addPending(); });
+            form.addEventListener('submit', e => {
+                let ok = true;
+                cards.forEach(c => {
+                    if (!c.classList.contains('d-none') && !c.addPending()) ok = false;
+                });
+                if (!ok) { e.preventDefault(); return; }
+
+                setTimeout(() => { saveBtn.disabled = true; saveBtn.textContent = 'Saving...'; }, 0);
             });
+
+            const canHover = window.matchMedia('(hover: hover)').matches;
+            const wraps = Array.from(document.querySelectorAll('.help-wrap'));
+
+            function setHelp(wrap, open) {
+                wrap.querySelector('.help-pop').hidden = !open;
+                wrap.querySelector('.help-btn').setAttribute('aria-expanded', open ? 'true' : 'false');
+            }
+            function closeAllHelp(except) {
+                wraps.forEach(w => { if (w !== except) setHelp(w, false); });
+            }
+
+            wraps.forEach(w => {
+                const btn = w.querySelector('.help-btn');
+                const pop = w.querySelector('.help-pop');
+
+                btn.addEventListener('click', e => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    const willOpen = canHover ? true : pop.hidden;
+                    closeAllHelp(w);
+                    setHelp(w, willOpen);
+                });
+
+                if (canHover) {
+                    w.addEventListener('mouseenter', () => { closeAllHelp(w); setHelp(w, true); });
+                    w.addEventListener('mouseleave', () => setHelp(w, false));
+                }
+            });
+
+            document.addEventListener('click', e => {
+                if (!e.target.closest('.help-wrap')) closeAllHelp();
+            });
+
+            const welcome = document.getElementById('welcome');
+            const helpModal = document.getElementById('helpModal');
+            const slides = Array.from(welcome.querySelectorAll('.welcome-slide'));
+            let lastFocus = null;
+
+            function openOverlay(el, focusEl) {
+                lastFocus = document.activeElement;
+                el.hidden = false;
+                document.body.style.overflow = 'hidden';
+                if (focusEl) focusEl.focus();
+            }
+            function closeOverlay(el) {
+                el.hidden = true;
+                if (!document.querySelector('.pp-overlay:not([hidden])')) document.body.style.overflow = '';
+                if (lastFocus && lastFocus.focus) lastFocus.focus();
+            }
+            function showSlide(i) {
+                slides.forEach((s, k) => { s.hidden = (k !== i); });
+                const btn = i === 0 ? document.getElementById('welcomeNext') : document.getElementById('welcomeStart');
+                btn.focus();
+            }
+
+            document.getElementById('welcomeNext').addEventListener('click', () => showSlide(1));
+            document.getElementById('welcomeBack').addEventListener('click', () => showSlide(0));
+            document.getElementById('welcomeStart').addEventListener('click', () => closeOverlay(welcome));
+
+            document.getElementById('helpBtn').addEventListener('click',
+                () => openOverlay(helpModal, document.getElementById('helpClose')));
+            document.getElementById('helpClose').addEventListener('click', () => closeOverlay(helpModal));
+            helpModal.addEventListener('click', e => { if (e.target === helpModal) closeOverlay(helpModal); });
+
+            document.addEventListener('keydown', e => {
+                if (e.key !== 'Escape') return;
+                if (!helpModal.hidden) closeOverlay(helpModal);
+                else if (!welcome.hidden) closeOverlay(welcome);
+                else closeAllHelp();
+            });
+
+            if (!welcome.hidden) {
+                document.body.style.overflow = 'hidden';
+                document.getElementById('welcomeNext').focus();
+            }
 
             refresh();
         })();

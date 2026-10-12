@@ -17,25 +17,25 @@
         <div class="row g-4">
             <div class="col-md-3 col-sm-6">
                 <div class="admin-stat-box">
-                    <div class="stat-number">6</div>
+                    <div class="stat-number">@ViewBag.TotalUsers</div>
                     <div class="stat-label">Total users</div>
                 </div>
             </div>
             <div class="col-md-3 col-sm-6">
                 <div class="admin-stat-box">
-                    <div class="stat-number">6</div>
+                    <div class="stat-number">@ViewBag.ActiveUsers</div>
                     <div class="stat-label">Active</div>
                 </div>
             </div>
             <div class="col-md-3 col-sm-6">
                 <div class="admin-stat-box">
-                    <div class="stat-number">0</div>
-                    <div class="stat-label">Suspended</div>
+                    <div class="stat-number">@ViewBag.SuspendedUsers</div>
+                    <div class="stat-label">Suspended / Pending</div>
                 </div>
             </div>
             <div class="col-md-3 col-sm-6">
                 <div class="admin-stat-box">
-                    <div class="stat-number">7 / 41</div>
+                    <div class="stat-number">@ViewBag.Categories / @ViewBag.Keywords</div>
                     <div class="stat-label">Categories / Keywords</div>
                 </div>
             </div>
@@ -49,6 +49,8 @@
             <a asp-controller="AdminNotifications" asp-action="Index" class="btn app-gradient-bg btn-lg px-4 py-3 shadow-sm fw-bold rounded-pill">System notifications</a>
 
             <a asp-controller="AdminDataSources" asp-action="Index" class="btn app-gradient-bg btn-lg px-4 py-3 shadow-sm fw-bold rounded-pill">Data sources</a>
+
+            <a asp-controller="AdminKeywordReview" asp-action="Index" class="btn app-gradient-bg btn-lg px-4 py-3 shadow-sm fw-bold rounded-pill">Keyword review</a>
         </div>
     </div>
 </div>

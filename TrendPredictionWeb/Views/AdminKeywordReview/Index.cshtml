@@ -1,0 +1,112 @@
+﻿@model TrendPredictionWeb.Models.ViewModels.KeywordReviewViewModel
+@{
+    ViewData["Title"] = "Keyword Review";
+}
+
+@if (TempData["Success"] != null)
+{
+    <div class="alert alert-success">@TempData["Success"]</div>
+}
+@if (TempData["Error"] != null)
+{
+    <div class="alert alert-danger">@TempData["Error"]</div>
+}
+
+<div class="d-flex justify-content-between align-items-center mb-2">
+    <h3 class="mb-0">Keyword Review</h3>
+    <div class="text-muted">
+        @Model.TotalAll user keywords |
+        <span class="text-success">@Model.ActiveCount active</span> |
+        <span class="text-secondary">@Model.InactiveCount inactive</span>
+    </div>
+</div>
+<p class="text-muted">
+    Keywords added by users that passed the AI check. Deactivate a wrong keyword to hide it and block it from being added again,
+    or delete it completely.
+</p>
+
+<form method="get" class="d-flex flex-wrap gap-2 mb-3">
+    <select name="categoryId" class="form-select" style="max-width:240px;" asp-items="Model.Categories">
+        <option value="">All categories</option>
+    </select>
+    <select name="status" class="form-select" style="max-width:160px;">
+        <option value="" selected="@(string.IsNullOrEmpty(Model.Status))">Any status</option>
+        <option value="Active" selected="@(Model.Status == "Active")">Active</option>
+        <option value="Inactive" selected="@(Model.Status == "Inactive")">Inactive</option>
+    </select>
+    <input name="search" value="@Model.Search" class="form-control" style="max-width:240px;" placeholder="Search keyword" />
+    <button type="submit" class="btn btn-outline-secondary">Filter</button>
+</form>
+
+@if (!Model.Items.Any())
+{
+    <div class="alert alert-light border">No user keywords found.</div>
+}
+else
+{
+    <div class="table-responsive">
+    <table class="table table-striped align-middle">
+        <thead>
+            <tr>
+                <th>Keyword</th><th>Category</th><th>Added by</th><th>Date</th>
+                <th>Used by</th><th>Status</th><th></th>
+            </tr>
+        </thead>
+        <tbody>
+        @foreach (var k in Model.Items)
+        {
+            <tr>
+                <td class="fw-semibold">@k.Keyword</td>
+                <td>@k.CategoryName</td>
+                <td>@k.CreatedBy</td>
+                <td>@k.CreatedAt.ToString("yyyy-MM-dd")</td>
+                <td>@k.UsedBy user(s)</td>
+                <td>
+                    <span class="badge @(k.Status == "Active" ? "bg-success" : "bg-secondary")">@k.Status</span>
+                </td>
+                <td class="text-end">
+                    <form asp-action="ToggleStatus" method="post" class="d-inline">
+                        <input type="hidden" name="id" value="@k.KeywordId" />
+                        <input type="hidden" name="categoryId" value="@Model.CategoryId" />
+                        <input type="hidden" name="status" value="@Model.Status" />
+                        <input type="hidden" name="search" value="@Model.Search" />
+                        <input type="hidden" name="page" value="@Model.Page" />
+                        <button type="submit" class="btn btn-sm btn-outline-warning">
+                            @(k.Status == "Active" ? "Deactivate" : "Activate")
+                        </button>
+                    </form>
+                    <form asp-action="Delete" method="post" class="d-inline"
+                          onsubmit="return confirm('Delete this keyword and remove it from users preferences?');">
+                        <input type="hidden" name="id" value="@k.KeywordId" />
+                        <input type="hidden" name="categoryId" value="@Model.CategoryId" />
+                        <input type="hidden" name="status" value="@Model.Status" />
+                        <input type="hidden" name="search" value="@Model.Search" />
+                        <input type="hidden" name="page" value="@Model.Page" />
+                        <button type="submit" class="btn btn-sm btn-outline-danger">Delete</button>
+                    </form>
+                </td>
+            </tr>
+        }
+        </tbody>
+    </table>
+    </div>
+}
+
+@if (Model.TotalPages > 1)
+{
+    <nav>
+        <ul class="pagination">
+            <li class="page-item @(Model.Page <= 1 ? "disabled" : "")">
+                <a class="page-link" asp-action="Index" asp-route-page="@(Model.Page - 1)"
+                   asp-route-categoryId="@Model.CategoryId" asp-route-status="@Model.Status" asp-route-search="@Model.Search">Previous</a>
+            </li>
+            <li class="page-item disabled"><span class="page-link">@Model.Page / @Model.TotalPages</span></li>
+            <li class="page-item @(Model.Page >= Model.TotalPages ? "disabled" : "")">
+                <a class="page-link" asp-action="Index" asp-route-page="@(Model.Page + 1)"
+                   asp-route-categoryId="@Model.CategoryId" asp-route-status="@Model.Status" asp-route-search="@Model.Search">Next</a>
+            </li>
+        </ul>
+    </nav>
+}
+
+<a asp-controller="Admin" asp-action="Index" class="btn btn-link">Back to dashboard</a>

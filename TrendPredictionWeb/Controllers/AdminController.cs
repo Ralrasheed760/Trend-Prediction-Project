@@ -17,7 +17,8 @@ public class AdminController : Controller
     {
         ViewBag.TotalUsers = await _db.Users.CountAsync();
         ViewBag.ActiveUsers = await _db.Users.CountAsync(u => u.AccountStatus == "Active");
-        ViewBag.SuspendedUsers = await _db.Users.CountAsync(u => u.AccountStatus == "Suspended");
+        // تم إضافة Pending لتظهر ضمن الحسابات غير النشطة أو المعلقة في الداشبورد
+        ViewBag.SuspendedUsers = await _db.Users.CountAsync(u => u.AccountStatus == "Suspended" || u.AccountStatus == "Pending");
         ViewBag.Categories = await _db.Categories.CountAsync();
         ViewBag.Keywords = await _db.Keywords.CountAsync();
         return View();
@@ -52,7 +53,7 @@ public class AdminController : Controller
     [HttpPost, ValidateAntiForgeryToken]
     public async Task<IActionResult> SetStatus(int id, string status)
     {
-        if (status != "Active" && status != "Suspended") return BadRequest();
+        if (status != "Active" && status != "Suspended" && status != "Pending") return BadRequest();
 
         if (id == CurrentUserId)
         {
