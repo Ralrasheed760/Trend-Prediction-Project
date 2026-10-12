@@ -12,14 +12,11 @@ public class PreferencesController : Controller
 {
     private readonly TrendPredictionDbContext _db;
     private readonly KeywordValidationClient _validator;
-    private readonly double _threshold;
 
-    public PreferencesController(
-        TrendPredictionDbContext db, KeywordValidationClient validator, IConfiguration config)
+    public PreferencesController(TrendPredictionDbContext db, KeywordValidationClient validator)
     {
         _db = db;
         _validator = validator;
-        _threshold = config.GetValue("KeywordValidation:Threshold", 0.25);
     }
 
     private int CurrentUserId => int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
@@ -73,17 +70,27 @@ public class PreferencesController : Controller
             .Where(k => postedCats.Contains(k.CategoryId))
             .ToListAsync();
 
+        // جلب معلومات جميع الفئات لكي يقارن الذكاء الاصطناعي الكلمة مع كل الفئات السبع
+        var allCats = await _db.Categories.AsNoTracking().OrderBy(c => c.CategoryId).ToListAsync();
+        var predefined = await _db.Keywords.AsNoTracking()
+            .Where(k => k.KeywordType == "Predefined" && k.Status == "Active").ToListAsync();
+
+        var payload = allCats.Select(c => new KeywordCategoryInfo
+        {
+            Id = c.CategoryId,
+            Name = c.Name,
+            Description = c.Description,
+            Examples = predefined.Where(k => k.CategoryId == c.CategoryId).Select(k => k.Keyword1).ToList()
+        }).ToList();
+
         var desiredByCat = new Dictionary<int, List<Keyword>>();
         var toCreate = new List<Keyword>();
         var rejected = new List<string>();
+        var accepted = new List<string>();
 
         foreach (var (catId, terms) in termsByCat)
         {
-            var cat = cats[catId];
             var catKeywords = allKeywords.Where(k => k.CategoryId == catId).ToList();
-            var examples = catKeywords
-                .Where(k => k.KeywordType == "Predefined" && k.Status == "Active")
-                .Select(k => k.Keyword1).ToList();
             var desired = new List<Keyword>();
 
             foreach (var term in terms)
@@ -97,16 +104,19 @@ public class PreferencesController : Controller
                     continue;
                 }
 
-                var score = await _validator.GetScoreAsync(term, cat.Name, cat.Description, examples);
-                if (score == null)
+                // إرسال الكلمة للخدمة لفحصها بالـ AI عبر جميع الفئات
+                var check = await _validator.CheckAsync(term, catId, payload);
+                if (check == null)
                     return await Fail("The keyword validation service is not available right now. Please try again later.");
 
-                if (score < _threshold)
+                // إذا لم يتم قبول الكلمة (حالة review أو reject)، يتم رفض حفظها وإظهار رسالة التوجيه للمستخدمة
+                if (!check.IsAccepted)
                 {
-                    rejected.Add($"\"{term}\" is not related to the category \"{cat.Name}\".");
+                    rejected.Add(check.Message);
                     continue;
                 }
 
+                accepted.Add($"\"{term}\" ({check.Similarity:0}%)");
                 var nk = new Keyword
                 {
                     CategoryId = catId,
@@ -122,9 +132,11 @@ public class PreferencesController : Controller
             desiredByCat[catId] = desired;
         }
 
+        // لو وجد أي رفض أو مراجعة مطلوبة لأي كلمة، يتوقف الحفظ وتعرض الأسباب
         if (rejected.Count > 0)
             return await Fail(rejected.ToArray());
 
+        // 2.6 Store Preferences
         var existing = await _db.Preferences.Include(p => p.Keywords)
             .Where(p => p.UserId == userId).ToListAsync();
 
@@ -156,7 +168,10 @@ public class PreferencesController : Controller
             return await Fail("Could not save your preferences. Please try again.");
         }
 
-        TempData["Success"] = "Preferences saved.";
+        var note = "Preferences saved.";
+        if (accepted.Count > 0)
+            note += " New keywords verified: " + string.Join(", ", accepted) + ".";
+        TempData["Success"] = note;
         return RedirectToAction("Index", "Home");
     }
 

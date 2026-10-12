@@ -3,7 +3,6 @@ import urllib.request
 
 URL = "http://127.0.0.1:8001/validate"
 
-# الفئات والكلمات الجاهزة من قاعدة رزان
 CATEGORIES = {
     "Consumer Technology": (
         "Technology products and devices used by consumers.",
@@ -35,7 +34,6 @@ CATEGORIES = {
     ),
 }
 
-# (الفئة، الكلمة، هل المفروض تنقبل؟)
 TESTS = [
     ("Consumer Technology", "Virtual Reality Headset", True),
     ("Consumer Technology", "Laptop", True),
