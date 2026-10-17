@@ -33,6 +33,14 @@ builder.Services.AddHttpClient<KeywordValidationClient>(client =>
     client.Timeout = TimeSpan.FromSeconds(
         builder.Configuration.GetValue("KeywordValidation:TimeoutSeconds", 30));
 });
+builder.Services.AddHttpClient<FastApiClient>(client =>
+{
+    client.BaseAddress = new Uri(builder.Configuration["FastApi:BaseUrl"]!);
+    client.Timeout = TimeSpan.FromSeconds(
+        builder.Configuration.GetValue("FastApi:TimeoutSeconds", 120));
+});
+
+builder.Services.AddHostedService<TrendRefreshService>();
 
 var app = builder.Build();
 

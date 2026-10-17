@@ -1,0 +1,94 @@
+﻿@model TrendPredictionWeb.Models.ViewModels.TrendsIndexViewModel
+@{
+    ViewData["Title"] = "Trends";
+
+    string BadgeClass(string? p) => p?.ToLowerInvariant() switch
+    {
+        "increasing" => "bg-success",
+        "decreasing" => "bg-danger",
+        "stable" => "bg-secondary",
+        _ => "bg-light text-dark"
+    };
+}
+
+<h3 class="mb-1">Trends</h3>
+<p class="text-muted">Latest saved analysis for each trend, produced by the AI model.</p>
+
+<form method="get" asp-action="Index" class="card border-0 shadow-sm mb-4">
+    <div class="card-body row g-3 align-items-end">
+        <div class="col-md-4">
+            <label class="form-label fw-semibold" for="categoryId">Category</label>
+            <select class="form-select" id="categoryId" name="categoryId">
+                @foreach (var c in Model.Categories)
+                {
+                    <option value="@c.CategoryId" selected="@(c.CategoryId == Model.SelectedCategoryId)">@c.Name</option>
+                }
+            </select>
+        </div>
+
+        <div class="col-md-4">
+            <label class="form-label fw-semibold" for="keyword">Keyword <span class="text-muted fw-normal">(optional)</span></label>
+            <input type="text" class="form-control" id="keyword" name="keyword" value="@Model.Keyword" />
+        </div>
+
+        <div class="col-md-2">
+            <label class="form-label fw-semibold" for="prediction">Prediction</label>
+            <select class="form-select" id="prediction" name="prediction">
+                <option value="">All</option>
+                @foreach (var p in new[] { "Increasing", "Stable", "Decreasing" })
+                {
+                    <option value="@p" selected="@(string.Equals(Model.PredictionFilter, p, StringComparison.OrdinalIgnoreCase))">@p</option>
+                }
+            </select>
+        </div>
+
+        <div class="col-md-2">
+            <button type="submit" class="btn app-gradient-bg w-100">Search</button>
+        </div>
+    </div>
+</form>
+
+@if (Model.ServiceUnavailable)
+{
+    <div class="alert alert-warning">
+        The analysis service is not available right now. Please try again later.
+    </div>
+}
+else if (!Model.Trends.Any())
+{
+    <div class="alert alert-info">
+        No trend analysis is available for this selection yet.
+    </div>
+}
+else
+{
+    <p class="text-muted mb-2">@Model.Trends.Count result(s)</p>
+
+    <div class="card border-0 shadow-sm">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th>Keyword</th>
+                        <th>Prediction</th>
+                        <th class="text-end">Confidence</th>
+                        <th class="text-end">Trend Score</th>
+                        <th>Validation</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var t in Model.Trends)
+                    {
+                        <tr>
+                            <td class="fw-semibold">@t.Name</td>
+                            <td><span class="badge @BadgeClass(t.Prediction)">@(t.Prediction ?? "-")</span></td>
+                            <td class="text-end">@(t.ConfidenceScore?.ToString("0.00") ?? "-")</td>
+                            <td class="text-end">@(t.TrendScore?.ToString("0.00") ?? "-")</td>
+                            <td>@(t.ValidationStatus ?? "-")</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+}
