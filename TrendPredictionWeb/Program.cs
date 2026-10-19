@@ -5,6 +5,8 @@ using Microsoft.AspNetCore.Identity;
 using AppUser = TrendPredictionWeb.Models.User;
 using TrendPredictionWeb.Services;
 using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.AspNetCore.Localization; // جديد: لضبط ثقافة الموقع
+using System.Globalization;              // جديد: لضبط ثقافة الموقع
 QuestPDF.Settings.License = QuestPDF.Infrastructure.LicenseType.Community;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -41,6 +43,7 @@ builder.Services.AddHttpClient<FastApiClient>(client =>
         builder.Configuration.GetValue("FastApi:TimeoutSeconds", 120));
 });
 
+builder.Services.AddScoped<TrendChangeNotifier>(); // جديد: خدمة إشعارات تغيّر التوقع
 builder.Services.AddHostedService<TrendRefreshService>();
 
 var app = builder.Build();
@@ -62,6 +65,16 @@ if (!app.Environment.IsDevelopment())
 
 app.UseHttpsRedirection();
 app.UseRouting();
+
+// جديد: ثقافة ثابتة en-US عشان التواريخ تطلع ميلادية (مو هجرية) والأرقام ثابتة
+var supportedCultures = new[] { new CultureInfo("en-US") };
+app.UseRequestLocalization(new RequestLocalizationOptions
+{
+    DefaultRequestCulture = new RequestCulture("en-US"),
+    SupportedCultures = supportedCultures,
+    SupportedUICultures = supportedCultures
+});
+
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapStaticAssets();

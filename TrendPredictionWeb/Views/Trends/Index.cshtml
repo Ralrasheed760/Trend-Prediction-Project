@@ -13,6 +13,9 @@
     string CategoryName(int id) =>
         Model.Categories.FirstOrDefault(c => c.CategoryId == id)?.Name ?? "";
 
+    // لو الخدمة واقفة ما نعرض الأرقام (عشان ما تضلل)
+    bool serviceDown = Model.ServiceUnavailable;
+
     // عدد الترندات لكل فئة
     var counts = ViewBag.CategoryCounts as Dictionary<int, int> ?? new Dictionary<int, int>();
     int total = ViewBag.TotalCount is int tc ? tc : 0;
@@ -22,6 +25,12 @@
 
     // آخر تحديث
     var lastUpdated = ViewBag.LastUpdated as Dictionary<int, DateTime?> ?? new Dictionary<int, DateTime?>();
+
+    // الترندات اللي حافظتها المستخدمة (للنجمة)
+    var bookmarked = ViewBag.BookmarkedIds as HashSet<int> ?? new HashSet<int>();
+
+    // نرجع لنفس الصفحة (مع الفلاتر) بعد الحفظ
+    var returnUrl = Context.Request.Path + Context.Request.QueryString;
 
     string Ago(int trendId)
     {
@@ -35,6 +44,11 @@
 
 <h3 class="mb-1">Trends</h3>
 <p class="text-muted">Explore the latest marketing trends across all categories.</p>
+
+@if (TempData["Message"] is string flash)
+{
+    <div class="alert alert-success">@flash</div>
+}
 
 @* ===== البحث + التوقع + الترتيب (البحث يشمل كل الفئات) ===== *@
 <form method="get" asp-action="Index" class="card border-0 shadow-sm mb-3">
@@ -68,20 +82,34 @@
     </div>
 </form>
 
-@* ===== أزرار الفئات مع العدد ===== *@
+@* ===== أزرار الفئات مع العدد (الفئة اللي عددها 0 تتعطل) ===== *@
 <div class="d-flex flex-wrap gap-2 mb-4">
     <a asp-action="Index" asp-route-keyword="@Model.Keyword" asp-route-prediction="@Model.PredictionFilter" asp-route-sort="@sort"
        class="btn @(Model.SelectedCategoryId == null ? "app-gradient-bg" : "btn-outline-secondary")">
-        All <span class="small opacity-75">(@total)</span>
+        All @if (!serviceDown) { <span class="small opacity-75">(@total)</span> }
     </a>
     @foreach (var c in Model.Categories)
     {
         var n = counts.TryGetValue(c.CategoryId, out var cnt) ? cnt : 0;
-        <a asp-action="Index" asp-route-categoryId="@c.CategoryId"
-           asp-route-keyword="@Model.Keyword" asp-route-prediction="@Model.PredictionFilter" asp-route-sort="@sort"
-           class="btn @(c.CategoryId == Model.SelectedCategoryId ? "app-gradient-bg" : "btn-outline-secondary")">
-            @c.Name <span class="small opacity-75">(@n)</span>
-        </a>
+        var isSelected = c.CategoryId == Model.SelectedCategoryId;
+
+        // نعطّلها فقط لو الخدمة شغّالة وما فيها نتائج وما هي المختارة حاليًا
+        var isDisabled = !serviceDown && n == 0 && !isSelected;
+
+        if (isDisabled)
+        {
+            <span class="btn btn-outline-secondary disabled" aria-disabled="true" title="No results for this search">
+                @c.Name <span class="small opacity-75">(@n)</span>
+            </span>
+        }
+        else
+        {
+            <a asp-action="Index" asp-route-categoryId="@c.CategoryId"
+               asp-route-keyword="@Model.Keyword" asp-route-prediction="@Model.PredictionFilter" asp-route-sort="@sort"
+               class="btn @(isSelected ? "app-gradient-bg" : "btn-outline-secondary")">
+                @c.Name @if (!serviceDown) { <span class="small opacity-75">(@n)</span> }
+            </a>
+        }
     }
 </div>
 
@@ -99,17 +127,44 @@ else if (!Model.Trends.Any())
 }
 else
 {
-    <p class="text-muted mb-2">@Model.Trends.Count trends found</p>@* ===== البطاقات ===== *@
+    <p class="text-muted mb-2">@Model.Trends.Count trends found</p>
+
+    @* ===== البطاقات (الضغط على الكرت يفتح اللوحة الجانبية) ===== *@
     <div class="row g-3">
         @foreach (var t in Model.Trends)
         {
+            var isSaved = bookmarked.Contains(t.TrendId);
+
             <div class="col-md-6 col-xl-4">
-                <div class="card border-0 shadow-sm h-100">
+                <div class="card border-0 shadow-sm h-100 trend-card"
+                     style="cursor:pointer;"
+                     data-id="@t.TrendId"
+                     data-name="@t.Name"
+                     data-category="@CategoryName(t.CategoryId)"
+                     data-description="@t.Description"
+                     data-prediction="@(t.Prediction ?? "-")"
+                     data-badge="@BadgeClass(t.Prediction)"
+                     data-score="@(t.TrendScore?.ToString("0.00") ?? "-")"
+                     data-confidence="@(t.ConfidenceScore?.ToString("0.00") ?? "-")"
+                     data-growth="@(t.GrowthRate?.ToString("+0.0;-0.0;0.0") ?? "-")%"
+                     data-updated="@Ago(t.TrendId)"
+                     data-saved="@(isSaved ? "1" : "0")">
+
+                    @* نجمة الحفظ: فوق يمين الكرت (★ محفوظ، ☆ غير محفوظ) *@
+                    <form asp-controller="Bookmarks" asp-action="@(isSaved ? "Remove" : "Add")" method="post"
+                          class="position-absolute top-0 end-0 m-2" style="z-index:2;">
+                        <input type="hidden" name="trendId" value="@t.TrendId" />
+                        <input type="hidden" name="returnUrl" value="@returnUrl" />
+                        <button type="submit"
+                                class="btn btn-sm @(isSaved ? "btn-warning" : "btn-light border") shadow-sm"
+                                title="@(isSaved ? "Remove from bookmarks" : "Save to bookmarks")">
+                            @(isSaved ? "★" : "☆")
+                        </button>
+                    </form>
+
                     <div class="card-body">
                         <span class="badge @BadgeClass(t.Prediction) mb-2">@(t.Prediction ?? "-")</span>
-                        <h5 class="fw-semibold mb-1">
-                            <a asp-action="Details" asp-route-id="@t.TrendId" class="text-decoration-none text-dark">@t.Name</a>
-                        </h5>
+                        <h5 class="fw-semibold mb-1">@t.Name</h5>
                         <div class="text-muted small mb-2">@CategoryName(t.CategoryId)</div>
 
                         @if (!string.IsNullOrWhiteSpace(t.Description))
@@ -135,57 +190,219 @@ else
                             </div>
                         </div>
                     </div>
-                    <div class="card-footer bg-white border-0 text-muted small d-flex justify-content-between align-items-center">
-                        <span>@Ago(t.TrendId)</span>
-                        <a asp-action="Details" asp-route-id="@t.TrendId" class="btn btn-sm btn-outline-primary">View Details</a>
+                    <div class="card-footer bg-white border-0 text-muted small">
+                        @Ago(t.TrendId)
                     </div>
                 </div>
             </div>
         }
     </div>
 }
-@* ===== البطاقات ===== *@
-<div class="row g-3">
-    @foreach (var t in Model.Trends)
-    {
-        <div class="col-md-6 col-xl-4">
-            <div class="card border-0 shadow-sm h-100">
-                <div class="card-body">
-                    <span class="badge @BadgeClass(t.Prediction) mb-2">@(t.Prediction ?? "-")</span>
-                    <h5 class="fw-semibold mb-1">
-                        <a asp-action="Details" asp-route-id="@t.TrendId" class="text-decoration-none text-dark">@t.Name</a>
-                    </h5>
-                    <div class="text-muted small mb-2">@CategoryName(t.CategoryId)</div>
 
-                    @if (!string.IsNullOrWhiteSpace(t.Description))
-                    {
-                        <p class="text-muted small mb-3"
-                           style="display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;">
-                            @t.Description
-                        </p>
-                    }
+@* ===== اللوحة الجانبية (Quick View) ===== *@
+<div class="offcanvas offcanvas-end" tabindex="-1" id="trendPanel"
+     data-bs-backdrop="false" data-bs-scroll="true" style="width:420px;"
+     data-details-url="@Url.Action("Details", "Trends")"
+     data-shap-url="@Url.Action("Shap", "Trends")"
+     data-add-url="@Url.Action("Add", "Bookmarks")"
+     data-remove-url="@Url.Action("Remove", "Bookmarks")">
+    <div class="offcanvas-header">
+        <span id="pBadge" class="badge"></span>
+        <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Close"></button>
+    </div>
+    <div class="offcanvas-body pt-0">
+        <h4 class="fw-semibold mb-1" id="pName"></h4>
+        <div class="text-muted mb-1" id="pCategory"></div>
+        <div class="text-muted small mb-3" id="pUpdated"></div>
 
-                    <div class="d-flex justify-content-between">
-                        <div>
-                            <div class="text-muted small">Trend Score</div>
-                            <div class="fw-bold fs-5">@(t.TrendScore?.ToString("0.00") ?? "-")</div>
-                        </div>
-                        <div class="text-center">
-                            <div class="text-muted small">Confidence</div>
-                            <div class="fw-bold fs-5">@(t.ConfidenceScore?.ToString("0.00") ?? "-")</div>
-                        </div>
-                        <div class="text-end">
-                            <div class="text-muted small">Growth</div>
-                            <div class="fw-bold fs-5">@(t.GrowthRate?.ToString("+0.0;-0.0;0.0") ?? "-")%</div>
-                        </div>
-                    </div>
+        <p class="text-muted" id="pDescription"></p>
+
+        <div class="row g-2 mb-4 text-center">
+            <div class="col-4">
+                <div class="bg-light rounded p-2">
+                    <div class="text-muted small">Trend Score</div>
+                    <div class="fw-bold fs-5" id="pScore"></div>
                 </div>
-                <div class="card-footer bg-white border-0 text-muted small d-flex justify-content-between align-items-center">
-                    <span>@Ago(t.TrendId)</span>
-                    <a asp-action="Details" asp-route-id="@t.TrendId" class="btn btn-sm btn-outline-primary">View Details</a>
+            </div>
+            <div class="col-4">
+                <div class="bg-light rounded p-2">
+                    <div class="text-muted small">Confidence</div>
+                    <div class="fw-bold fs-5" id="pConfidence"></div>
+                </div>
+            </div>
+            <div class="col-4">
+                <div class="bg-light rounded p-2">
+                    <div class="text-muted small">Growth</div>
+                    <div class="fw-bold fs-5" id="pGrowth"></div>
                 </div>
             </div>
         </div>
-    }
+
+        @* ===== Key Features (SHAP) من رزان ===== *@
+        <h6 class="fw-semibold mb-1">Key Features</h6>
+        <div class="text-muted small mb-2">
+            Impact on the prediction
+            <span style="color:#6366f1;">■</span> pushes toward it
+            <span style="color:#ef4444;">■</span> pushes against it
+        </div>
+        <div id="pFeatures" class="mb-4"></div>
+
+        <div class="d-flex gap-2">
+            <a id="pDetailsLink" href="#" class="btn app-gradient-bg flex-grow-1">View Full Details →</a>
+
+            <form id="pBookmarkForm" method="post" class="m-0">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="trendId" id="pTrendId" />
+                <input type="hidden" name="returnUrl" value="@returnUrl" />
+                <button type="submit" id="pBookmarkBtn" class="btn"></button>
+            </form>
+        </div>
+    </div>
 </div>
+
+@section Scripts {
+    <script>
+        document.addEventListener('DOMContentLoaded', function () {
+            var panelEl = document.getElementById('trendPanel');
+            if (!panelEl || typeof bootstrap === 'undefined') return;
+
+            var panel = bootstrap.Offcanvas.getOrCreateInstance(panelEl);
+            var selected = null;
+            var shapToken = 0; // يمنع نتيجة قديمة تظهر لو ضغطتي كرت ثاني بسرعة
+
+            function setText(id, value) {
+                document.getElementById(id).textContent = value || '';
+            }
+
+            // historical_behavior  ->  Historical Behavior
+            function prettify(name) {
+                return (name || '').replace(/_/g, ' ').replace(/\b\w/g, function (c) {
+                    return c.toUpperCase();
+                });
+            }
+
+            function showMessage(box, text) {
+                box.innerHTML = '';
+                var p = document.createElement('div');
+                p.className = 'text-muted small';
+                p.textContent = text;
+                box.appendChild(p);
+            }
+
+            // نجيب الخصائص من موقعنا (اللي يجيبها من رزان) ونرسمها أشرطة
+            function loadFeatures(trendId) {
+                var box = document.getElementById('pFeatures');
+                var my = ++shapToken;
+                showMessage(box, 'Loading...');
+
+                fetch(panelEl.dataset.shapUrl + '?id=' + trendId, {
+                    headers: { 'Accept': 'application/json' }
+                })
+                    .then(function (r) {
+                        if (!r.ok) throw new Error('bad response');
+                        return r.json();
+                    })
+                    .then(function (data) {
+                        if (my !== shapToken) return; // كرت ثاني انفتح، نتجاهل
+
+                        if (!data.available || !data.items || data.items.length === 0) {
+                            showMessage(box, 'Detailed feature analysis is not available right now.');
+                            return;
+                        }
+
+                        var max = 0;
+                        data.items.forEach(function (i) {
+                            max = Math.max(max, Math.abs(i.shap || 0));
+                        });
+                        if (max === 0) max = 1;
+
+                        box.innerHTML = '';
+                        data.items.forEach(function (i) {
+                            var v = i.shap || 0;
+
+                            var row = document.createElement('div');
+                            row.className = 'd-flex align-items-center mb-2 small';
+
+                            var label = document.createElement('div');
+                            label.className = 'text-truncate';
+                            label.style.width = '140px';
+                            label.textContent = prettify(i.feature);
+
+                            var track = document.createElement('div');
+                            track.className = 'flex-grow-1 bg-light rounded mx-2';
+                            track.style.height = '8px';
+
+                            var bar = document.createElement('div');
+                            bar.className = 'rounded h-100';
+                            bar.style.width = (Math.abs(v) / max * 100) + '%';
+                            bar.style.backgroundColor = v >= 0 ? '#6366f1' : '#ef4444';
+                            track.appendChild(bar);
+
+                            var val = document.createElement('div');
+                            val.className = 'text-end text-muted';
+                            val.style.width = '56px';
+                            val.textContent = (v >= 0 ? '+' : '') + v.toFixed(3);
+
+                            row.appendChild(label);
+                            row.appendChild(track);
+                            row.appendChild(val);
+                            box.appendChild(row);
+                        });
+                    })
+                    .catch(function () {
+                        if (my !== shapToken) return;
+                        showMessage(box, 'Detailed feature analysis is not available right now.');
+                    });
+            }
+
+            document.querySelectorAll('.trend-card').forEach(function (card) {
+                card.addEventListener('click', function (e) {
+                    // لو ضغطت على رابط أو زر أو نجمة، لا نفتح اللوحة
+                    if (e.target.closest('a, button, form')) return;
+
+                    var d = card.dataset;
+
+                    setText('pName', d.name);
+                    setText('pCategory', d.category);
+                    setText('pUpdated', d.updated);
+                    setText('pDescription', d.description);
+                    setText('pScore', d.score);
+                    setText('pConfidence', d.confidence);
+                    setText('pGrowth', d.growth);
+
+                    var badge = document.getElementById('pBadge');
+                    badge.textContent = d.prediction;
+                    badge.className = 'badge ' + d.badge;
+
+                    document.getElementById('pDetailsLink').href =
+                        panelEl.dataset.detailsUrl + '?id=' + d.id;
+
+                    // زر Bookmark: يحفظ أو يشيل حسب الحالة
+                    var saved = d.saved === '1';
+                    var form = document.getElementById('pBookmarkForm');
+                    form.action = saved ? panelEl.dataset.removeUrl : panelEl.dataset.addUrl;
+                    document.getElementById('pTrendId').value = d.id;
+
+                    var btn = document.getElementById('pBookmarkBtn');
+                    btn.textContent = saved ? '★ Saved' : '☆ Bookmark';
+                    btn.className = 'btn ' + (saved ? 'btn-warning' : 'btn-outline-secondary');
+
+                    // تمييز الكرت المختار
+                    if (selected) selected.classList.remove('border', 'border-primary');
+                    card.classList.add('border', 'border-primary');
+                    selected = card;
+
+                    loadFeatures(d.id);
+                    panel.show();
+                });
+            });
+
+            // لما تنقفل اللوحة نشيل التمييز
+            panelEl.addEventListener('hidden.bs.offcanvas', function () {
+                if (selected) selected.classList.remove('border', 'border-primary');
+                selected = null;
+                shapToken++; // نلغي أي طلب جاري
+            });
+        });
+    </script>
 }
