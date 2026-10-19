@@ -21,7 +21,7 @@ public class TrendRefreshService : BackgroundService
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        var interval = TimeSpan.FromHours(_config.GetValue("FastApi:RefreshIntervalHours", 24));
+        var interval = TimeSpan.FromHours(_config.GetValue("FastApi:RefreshIntervalHours", 24.0));
         var runOnStartup = _config.GetValue("FastApi:RunOnStartup", false);
 
         try

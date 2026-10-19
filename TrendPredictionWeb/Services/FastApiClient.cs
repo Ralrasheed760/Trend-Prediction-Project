@@ -51,6 +51,7 @@ public class FastApiClient
             return null;
         }
     }
+
     public async Task<TrendsResponse?> GetTrendsAsync(
         int categoryId, string? keyword = null, CancellationToken ct = default)
     {
@@ -73,6 +74,62 @@ public class FastApiClient
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
         {
             _logger.LogWarning(ex, "FastAPI /trends failed");
+            return null;
+        }
+    }
+
+    // التنبؤ + الخصائص + SHAP لترند واحد
+    public async Task<PredictDto?> GetPredictionAsync(
+        int categoryId, string keyword, CancellationToken ct = default)
+    {
+        try
+        {
+            var url = $"/predict?category_id={categoryId}&keyword={Uri.EscapeDataString(keyword)}";
+            var response = await _http.GetAsync(url, ct);
+
+            if (!response.IsSuccessStatusCode)
+            {
+                _logger.LogWarning("FastAPI /predict returned {Code} for keyword {Keyword}",
+                    (int)response.StatusCode, keyword);
+                return null;
+            }
+
+            return await response.Content.ReadFromJsonAsync<PredictDto>(cancellationToken: ct);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
+        {
+            _logger.LogWarning(ex, "FastAPI /predict failed for keyword {Keyword}", keyword);
+            return null;
+        }
+    }
+
+    // جديد: نسأل المساعد (Gemini) عن ترند عبر خدمة رزان
+    public async Task<ChatResponseDto?> AskAsync(
+        int categoryId, string keyword, string question, CancellationToken ct = default)
+    {
+        try
+        {
+            var body = new ChatRequestDto
+            {
+                CategoryId = categoryId,
+                Keyword = keyword,
+                Question = question
+            };
+
+            var response = await _http.PostAsJsonAsync("/chat", body, ct);
+
+            if (!response.IsSuccessStatusCode)
+            {
+                _logger.LogWarning("FastAPI /chat returned {Code} for keyword {Keyword}",
+                    (int)response.StatusCode, keyword);
+                return null;
+            }
+
+            return await response.Content.ReadFromJsonAsync<ChatResponseDto>(cancellationToken: ct);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
+        {
+            _logger.LogWarning(ex, "FastAPI /chat failed for keyword {Keyword}", keyword);
             return null;
         }
     }

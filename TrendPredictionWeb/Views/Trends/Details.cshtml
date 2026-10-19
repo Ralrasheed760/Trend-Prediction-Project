@@ -1,0 +1,359 @@
+﻿@model TrendPredictionWeb.Models.ViewModels.TrendDetailsViewModel
+@{
+    var t = Model.Trend;
+    ViewData["Title"] = t.Name;
+
+    bool isBookmarked = ViewBag.IsBookmarked is true;
+    var returnUrl = Context.Request.Path + Context.Request.QueryString;
+
+    string BadgeClass(string? p) => p?.ToLowerInvariant() switch
+    {
+        "increasing" => "bg-success",
+        "decreasing" => "bg-danger",
+        "stable" => "bg-secondary",
+        _ => "bg-light text-dark"
+    };
+
+    // التوقع من رزان إن وُجد، وإلا آخر قيمة محفوظة في القاعدة
+    string? predictionText = Model.Prediction?.Prediction ?? t.Prediction;
+    string confidenceText = Model.Prediction?.Confidence is double c
+        ? (c * 100).ToString("0.0") + "%"
+        : (t.ConfidenceScore.HasValue ? ((double)t.ConfidenceScore.Value * 100).ToString("0.0") + "%" : "-");
+
+    string Ago()
+    {
+        if (Model.LastUpdated == null) return "Not updated yet";
+        var span = DateTime.UtcNow - Model.LastUpdated.Value;
+        if (span.TotalMinutes < 60) return $"Updated {Math.Max(1, (int)span.TotalMinutes)} min ago";
+        if (span.TotalHours < 24) return $"Updated {(int)span.TotalHours} h ago";
+        return $"Updated {(int)span.TotalDays} days ago";
+    }
+
+    string FeatureLabel(string f) => f switch
+    {
+        "volume" => "Volume",
+        "growth" => "Growth",
+        "velocity" => "Velocity",
+        "engagement" => "Engagement",
+        "sentiment" => "Sentiment",
+        "relevance" => "Relevance",
+        "historical_behavior" => "Historical Behavior",
+        _ => f
+    };
+
+    var maxShap = Model.Prediction?.Explanation.Count > 0
+        ? Model.Prediction.Explanation.Max(x => Math.Abs(x.ShapValue ?? 0))
+        : 0;
+}
+
+<a asp-action="Index" class="text-decoration-none">&larr; Back to Trends</a>
+
+@if (TempData["Message"] is string flash)
+{
+    <div class="alert alert-success mt-3 mb-0">@flash</div>
+}
+@if (TempData["Error"] is string err)
+{
+    <div class="alert alert-danger mt-3 mb-0">@err</div>
+}
+
+@* ===== القسم ١: المعلومات العامة ===== *@
+<div class="d-flex flex-wrap justify-content-between align-items-start mt-3 mb-4">
+    <div>
+        <span class="badge @BadgeClass(predictionText) mb-2">@(predictionText ?? "-")</span>
+        <h3 class="mb-1">@t.Name</h3>
+        <div class="text-muted">@t.Category.Name &middot; @Ago() &middot; @t.ValidationStatus</div>
+        @if (!string.IsNullOrWhiteSpace(t.Description))
+        {
+            <p class="text-muted mt-2 mb-0">@t.Description</p>
+        }
+    </div>
+
+    <div class="d-flex gap-2">
+        @* زر واحد يتغير حسب الحالة: Save / Saved *@
+        <form asp-controller="Bookmarks" asp-action="@(isBookmarked ? "Remove" : "Add")" method="post">
+            <input type="hidden" name="trendId" value="@t.TrendId" />
+            <input type="hidden" name="returnUrl" value="@returnUrl" />
+            @if (isBookmarked)
+            {
+                <button type="submit" class="btn btn-warning">&#9733; Saved</button>
+            }
+            else
+            {
+                <button type="submit" class="btn btn-outline-secondary">&#9734; Save</button>
+            }
+        </form>
+
+        @* قائمة التصدير: PDF أو CSV *@
+        <div class="dropdown">
+            <button class="btn btn-outline-primary dropdown-toggle" type="button"
+                    data-bs-toggle="dropdown" aria-expanded="false">
+                Export Report
+            </button>
+            <ul class="dropdown-menu dropdown-menu-end">
+                <li>
+                    <form asp-controller="Reports" asp-action="ExportPdf" method="post">
+                        <input type="hidden" name="trendId" value="@t.TrendId" />
+                        <button type="submit" class="dropdown-item">Download PDF</button>
+                    </form>
+                </li>
+                <li>
+                    <form asp-controller="Reports" asp-action="ExportCsv" method="post">
+                        <input type="hidden" name="trendId" value="@t.TrendId" />
+                        <button type="submit" class="dropdown-item">Download CSV</button>
+                    </form>
+                </li>
+            </ul>
+        </div>
+    </div>
+</div>
+
+@* ===== القسم ٢: الأرقام الرئيسية ===== *@
+<div class="row g-3 mb-4">
+    <div class="col-md-4">
+        <div class="card border-0 shadow-sm h-100">
+            <div class="card-body">
+                <div class="text-muted small">Trend Score</div>
+                <div class="fw-bold fs-3">@(t.TrendScore?.ToString("0.00") ?? "-")</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card border-0 shadow-sm h-100">
+            <div class="card-body">
+                <div class="text-muted small">Confidence</div>
+                <div class="fw-bold fs-3">@confidenceText</div>
+                <div class="text-muted small">Model certainty in its prediction, not a growth rate.</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card border-0 shadow-sm h-100">
+            <div class="card-body">
+                <div class="text-muted small">Prediction (next 7 days)</div>
+                <div class="fw-bold fs-3">@(predictionText ?? "-")</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@* ===== المساعد الذكي ===== *@
+<div class="card border-0 shadow-sm mb-4">
+    <div class="card-body">
+        <h5 class="mb-1">Ask the Assistant</h5>
+        <p class="text-muted small">Ask a question about this trend. The answer is based on its prediction and features.</p>
+
+        <div id="assistantAnswer" class="mb-3" aria-live="polite"></div>
+
+        <form id="assistantForm" asp-controller="Assistant" asp-action="Ask" method="post">
+            <input type="hidden" name="trendId" value="@t.TrendId" />
+            <div class="input-group">
+                <input type="text" name="question" id="assistantQuestion" class="form-control"
+                       maxlength="500" placeholder="e.g. Why is this trend predicted to @(predictionText?.ToLowerInvariant() ?? "change")?" />
+                <button type="submit" id="assistantButton" class="btn btn-primary">Ask</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+@if (Model.Prediction == null)
+{
+    <div class="alert alert-warning">
+        Detailed AI analysis (features and explanation) is not available right now.
+        The last saved result is shown above.
+    </div>
+}
+else
+{
+    @* ===== القسم ٣: الخصائص السبع ===== *@
+    var f = Model.Prediction.Features;
+    <div class="card border-0 shadow-sm mb-4">
+        <div class="card-body">
+            <h5 class="mb-3">Trend Features</h5>
+            @if (f == null)
+            {
+                <p class="text-muted mb-0">No features available.</p>
+            }
+            else
+            {
+                <div class="row g-3">
+                    <div class="col-6 col-md-3"><div class="text-muted small">Volume</div><div class="fw-bold">@(f.Volume?.ToString("0.##") ?? "-")</div></div>
+                    <div class="col-6 col-md-3"><div class="text-muted small">Growth</div><div class="fw-bold">@(f.Growth?.ToString("+0.0;-0.0;0.0") ?? "-")%</div></div>
+                    <div class="col-6 col-md-3"><div class="text-muted small">Velocity</div><div class="fw-bold">@(f.Velocity?.ToString("0.000") ?? "-")</div></div>
+                    <div class="col-6 col-md-3"><div class="text-muted small">Engagement</div><div class="fw-bold">@(f.Engagement?.ToString("0.00") ?? "-")</div></div>
+                    <div class="col-6 col-md-3"><div class="text-muted small">Sentiment</div><div class="fw-bold">@(f.Sentiment?.ToString("0.00") ?? "-")</div></div>
+                    <div class="col-6 col-md-3"><div class="text-muted small">Relevance</div><div class="fw-bold">@(f.Relevance?.ToString("0.00") ?? "-")</div></div>
+                    <div class="col-6 col-md-3"><div class="text-muted small">Historical Behavior</div><div class="fw-bold">@(f.HistoricalBehavior?.ToString("0.000") ?? "-")</div></div>
+                </div>
+            }
+        </div>
+    </div>
+
+    @* ===== القسم ٤: SHAP ===== *@
+    <div class="card border-0 shadow-sm mb-4">
+        <div class="card-body">
+            <h5 class="mb-1">Why this prediction? (SHAP)</h5>
+            <p class="text-muted small">How much each feature contributed to the model's prediction for this trend.</p>
+            @if (!Model.Prediction.Explanation.Any())
+            {
+                <p class="text-muted mb-0">Explanation data is not available.</p>
+            }
+            else
+            {
+                foreach (var item in Model.Prediction.Explanation)
+                {
+                    var v = item.ShapValue ?? 0;
+                    var pct = maxShap > 0 ? Math.Abs(v) / maxShap * 100 : 0;
+                    <div class="mb-2">
+                        <div class="d-flex justify-content-between small">
+                            <span>@FeatureLabel(item.Feature)</span>
+                            <span class="text-muted">@v.ToString("0.000")</span>
+                        </div>
+                        <div class="progress" style="height:8px;">
+                            <div class="progress-bar" style="width:@(pct.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture))%"></div>
+                        </div>
+                    </div>
+                }
+            }
+        </div>
+    </div>
+}
+
+@* ===== القسم ٥: الأدلة ===== *@
+<div class="card border-0 shadow-sm mb-4">
+    <div class="card-body">
+        <h5 class="mb-3">Evidence</h5>
+        @if (!Model.Evidence.Any())
+        {
+            <p class="text-muted mb-0">No evidence recorded for this trend yet.</p>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table table-sm align-middle mb-0">
+                    <thead class="table-light">
+                        <tr><th>Source</th><th class="text-end">Evidence Score</th><th>Checked</th></tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var e in Model.Evidence)
+                        {
+                            <tr>
+                                <td>@e.DataSource.SourceName</td>
+                                <td class="text-end">@(e.EvidenceScore?.ToString("0.00") ?? "-")</td>
+                                <td>@e.CheckedAt.ToString("yyyy-MM-dd HH:mm") UTC</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+</div>
+
+@* ===== القسم ٦: التاريخ ===== *@
+<div class="card border-0 shadow-sm mb-4">
+    <div class="card-body">
+        <h5 class="mb-3">History</h5>
+        @if (!Model.History.Any())
+        {
+            <p class="text-muted mb-0">No history recorded for this trend yet.</p>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table table-sm align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Recorded</th>
+                            <th class="text-end">Trend Score</th>
+                            <th class="text-end">Confidence</th>
+                            <th class="text-end">Growth</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var h in Model.History)
+                        {
+                            <tr>
+                                <td>@h.RecordedAt.ToString("yyyy-MM-dd HH:mm") UTC</td>
+                                <td class="text-end">@(h.TrendScore?.ToString("0.00") ?? "-")</td>
+                                <td class="text-end">@(h.ConfidenceScore?.ToString("0.00") ?? "-")</td>
+                                <td class="text-end">@(h.GrowthRate?.ToString("+0.0;-0.0;0.0") ?? "-")%</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        (function () {
+            var form = document.getElementById('assistantForm');
+            var input = document.getElementById('assistantQuestion');
+            var button = document.getElementById('assistantButton');
+            var box = document.getElementById('assistantAnswer');
+
+            // نحمي النص من أي HTML
+            function esc(s) {
+                return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+            }
+
+            function bold(s) {
+                return s.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+            }
+
+            // نحوّل جواب Gemini (نص فيه نجوم) إلى فقرات وقوائم
+            function format(text) {
+                var lines = esc(text).split('\n');
+                var html = '';
+                var inList = false;
+                lines.forEach(function (line) {
+                    var m = line.match(/^\s*[*-]\s+(.*)$/);
+                    if (m) {
+                        if (!inList) { html += '<ul class="mb-2">'; inList = true; }
+                        html += '<li>' + bold(m[1]) + '</li>';
+                    } else {
+                        if (inList) { html += '</ul>'; inList = false; }
+                        if (line.trim()) { html += '<p class="mb-2">' + bold(line) + '</p>'; }
+                    }
+                });
+                if (inList) { html += '</ul>'; }
+                return html;
+            }
+
+            function show(kind, html) {
+                box.innerHTML = '<div class="alert alert-' + kind + ' mb-0">' + html + '</div>';
+            }
+
+            form.addEventListener('submit', function (e) {
+                e.preventDefault();
+
+                var q = input.value.trim();
+                if (!q) { show('warning', 'Please type a question first.'); return; }
+
+                button.disabled = true;
+                button.textContent = 'Thinking...';
+                show('light border', '<span class="text-muted">The assistant is preparing an answer...</span>');
+
+                fetch(form.action, { method: 'POST', body: new FormData(form) })
+                    .then(function (r) { return r.json(); })
+                    .then(function (data) {
+                        if (data.status === 'Success') {
+                            show('light border', format(data.answer));
+                        } else {
+                            show('warning', esc(data.message || 'The assistant is not available right now.'));
+                        }
+                    })
+                    .catch(function () {
+                        show('warning', 'Something went wrong. Please try again later.');
+                    })
+                    .finally(function () {
+                        button.disabled = false;
+                        button.textContent = 'Ask';
+                    });
+            });
+        })();
+    </script>
+}

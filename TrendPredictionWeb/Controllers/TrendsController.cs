@@ -1,7 +1,9 @@
-﻿using Microsoft.AspNetCore.Authorization;
+﻿using System.Security.Claims;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using TrendPredictionWeb.Models;
+using TrendPredictionWeb.Models.FastApi;
 using TrendPredictionWeb.Models.ViewModels;
 using TrendPredictionWeb.Services;
 
@@ -21,7 +23,8 @@ public class TrendsController : Controller
 
     [HttpGet]
     public async Task<IActionResult> Index(
-        int? categoryId, string? keyword, string? prediction, CancellationToken ct)
+        int? categoryId, string? keyword, string? prediction, string? sort,
+        CancellationToken ct)
     {
         var categories = await _db.Categories
             .AsNoTracking()
@@ -31,32 +34,128 @@ public class TrendsController : Controller
         var model = new TrendsIndexViewModel
         {
             Categories = categories,
-            SelectedCategoryId = categoryId ?? categories.FirstOrDefault()?.CategoryId,
+            SelectedCategoryId = categoryId,
             Keyword = keyword,
             PredictionFilter = prediction
         };
 
-        if (model.SelectedCategoryId is int catId)
-        {
-            var result = await _api.GetTrendsAsync(catId, keyword, ct);
+        ViewBag.Sort = string.IsNullOrWhiteSpace(sort) ? "newest" : sort;
 
+        // 1) نجيب ترندات كل الفئات من رزان (دايمًا)
+        var all = new List<TrendDto>();
+        foreach (var c in categories)
+        {
+            var result = await _api.GetTrendsAsync(c.CategoryId, null, ct);
             if (result == null)
             {
                 model.ServiceUnavailable = true;
+                break;
             }
-            else
-            {
-                model.Trends = result.Trends;
-
-                if (!string.IsNullOrWhiteSpace(prediction))
-                {
-                    model.Trends = model.Trends
-                        .Where(t => string.Equals(t.Prediction, prediction,
-                                    StringComparison.OrdinalIgnoreCase))
-                        .ToList();
-                }
-            }
+            all.AddRange(result.Trends);
         }
+
+        if (!model.ServiceUnavailable)
+        {
+            // 2) عدد الترندات لكل فئة (قبل الفلاتر)
+            ViewBag.CategoryCounts = all
+                .GroupBy(t => t.CategoryId)
+                .ToDictionary(g => g.Key, g => g.Count());
+            ViewBag.TotalCount = all.Count;
+
+            // 3) الفلاتر في موقعنا
+            if (categoryId is int selected)
+            {
+                all = all.Where(t => t.CategoryId == selected).ToList();
+            }
+
+            if (!string.IsNullOrWhiteSpace(keyword))
+            {
+                all = all.Where(t => t.Name != null &&
+                        t.Name.Contains(keyword, StringComparison.OrdinalIgnoreCase))
+                    .ToList();
+            }
+
+            if (!string.IsNullOrWhiteSpace(prediction))
+            {
+                all = all.Where(t => string.Equals(t.Prediction, prediction,
+                        StringComparison.OrdinalIgnoreCase))
+                    .ToList();
+            }
+
+            // 4) آخر تحديث لكل ترند (من TrendHistory)
+            var ids = all.Select(t => t.TrendId).ToList();
+            var lastUpdated = await _db.TrendHistories
+                .AsNoTracking()
+                .Where(h => ids.Contains(h.TrendId))
+                .GroupBy(h => h.TrendId)
+                .Select(g => new { g.Key, Last = g.Max(h => h.RecordedAt) })
+                .ToDictionaryAsync(x => x.Key, x => (DateTime?)x.Last, ct);
+
+            ViewBag.LastUpdated = lastUpdated;
+
+            // 5) الترتيب
+            DateTime? Last(TrendDto t) =>
+                lastUpdated.TryGetValue(t.TrendId, out var d) ? d : null;
+
+            all = (string)ViewBag.Sort switch
+            {
+                "oldest" => all.OrderBy(t => Last(t) ?? DateTime.MaxValue).ToList(),
+                "score" => all.OrderByDescending(t => t.TrendScore ?? 0).ToList(),
+                _ => all.OrderByDescending(t => Last(t) ?? DateTime.MinValue).ToList()
+            };
+
+            model.Trends = all;
+        }
+
+        return View(model);
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> Details(int id, CancellationToken ct)
+    {
+        // 1) الترند من القاعدة
+        var trend = await _db.Trends
+            .AsNoTracking()
+            .Include(t => t.Category)
+            .FirstOrDefaultAsync(t => t.TrendId == id, ct);
+
+        if (trend == null) return NotFound();
+
+        // 2) التوقع والخصائص وSHAP من رزان
+        var prediction = await _api.GetPredictionAsync(trend.CategoryId, trend.Name, ct);
+
+        // 3) الأدلة والتاريخ من القاعدة
+        var evidence = await _db.TrendEvidences
+            .AsNoTracking()
+            .Include(e => e.DataSource)
+            .Where(e => e.TrendId == id)
+            .OrderByDescending(e => e.CheckedAt)
+            .ToListAsync(ct);
+
+        var history = await _db.TrendHistories
+            .AsNoTracking()
+            .Where(h => h.TrendId == id)
+            .OrderByDescending(h => h.RecordedAt)
+            .Take(30)
+            .ToListAsync(ct);
+
+        // 4) هل المستخدمة الحالية حافظة هذا الترند؟
+        var isBookmarked = false;
+        if (int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId))
+        {
+            isBookmarked = await _db.Bookmarks
+                .AnyAsync(b => b.UserId == userId && b.TrendId == id, ct);
+        }
+        ViewBag.IsBookmarked = isBookmarked;
+
+        var model = new TrendDetailsViewModel
+        {
+            Trend = trend,
+            Prediction = prediction is { Status: "Predicted" } ? prediction : null,
+            Evidence = evidence,
+            History = history,
+            LastUpdated = history.Count > 0 ? history[0].RecordedAt : (DateTime?)null
+        };
 
         return View(model);
     }

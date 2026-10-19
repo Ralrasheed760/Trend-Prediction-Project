@@ -1,0 +1,69 @@
+﻿@model List<TrendPredictionWeb.Models.Bookmark>
+
+@{
+    ViewData["Title"] = "My Bookmarks";
+
+    string BadgeClass(string? p) => p switch
+    {
+        "Increasing" => "bg-success",
+        "Decreasing" => "bg-danger",
+        "Stable" => "bg-secondary",
+        _ => "bg-light text-dark"
+    };
+}
+
+<div class="container py-4">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h2 class="mb-0">My Bookmarks</h2>
+        <a asp-controller="Trends" asp-action="Index" class="btn btn-outline-primary">Browse Trends</a>
+    </div>
+
+    @if (TempData["Message"] is string msg)
+    {
+        <div class="alert alert-success">@msg</div>
+    }
+
+    @if (Model.Count == 0)
+    {
+        <div class="alert alert-info">
+            You have no bookmarked trends yet. Open any trend and press <strong>Save</strong> to add it here.
+        </div>
+    }
+    else
+    {
+        <div class="row g-3">
+            @foreach (var b in Model)
+            {
+                var t = b.Trend;
+                <div class="col-md-6 col-lg-4">
+                    <div class="card h-100 shadow-sm">
+                        <div class="card-body">
+                            <span class="badge @BadgeClass(t.Prediction) mb-2">@(t.Prediction ?? "No prediction")</span>
+                            <h5 class="card-title">
+                                <a asp-controller="Trends" asp-action="Details" asp-route-id="@t.TrendId"
+                                   class="text-decoration-none">@t.Name</a>
+                            </h5>
+                            <div class="text-muted small mb-2">@t.Category?.Name</div>
+
+                            <div class="d-flex justify-content-between small">
+                                <span>Trend Score: <strong>@(t.TrendScore?.ToString("0.0") ?? "-")</strong></span>
+                                <span>Confidence: <strong>@(t.ConfidenceScore?.ToString("0.0") ?? "-")</strong></span>
+                            </div>
+                        </div>
+                        <div class="card-footer bg-white d-flex justify-content-between align-items-center">
+                            <small class="text-muted">Saved @b.SavedDate.ToString("yyyy-MM-dd") UTC</small>
+                            <div class="d-flex gap-2">
+                                <a asp-controller="Trends" asp-action="Details" asp-route-id="@t.TrendId"
+                                   class="btn btn-sm btn-primary">View Details</a>
+                                <form asp-action="Remove" method="post" class="m-0">
+                                    <input type="hidden" name="trendId" value="@t.TrendId" />
+                                    <button type="submit" class="btn btn-sm btn-outline-danger">Remove</button>
+                                </form>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            }b
+        </div>
+    }
+</div>
