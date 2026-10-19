@@ -17,6 +17,10 @@ public class ReportsController : Controller
     private readonly TrendPredictionDbContext _db;
     private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
+    // الجملة التوضيحية المطلوبة (توضح أن Prediction توقع وليس مبيعات فعلية)
+    private const string Disclaimer =
+        "Note: Prediction is the model's forecast for the next 7 days, not actual sales results.";
+
     public ReportsController(TrendPredictionDbContext db)
     {
         _db = db;
@@ -41,25 +45,30 @@ public class ReportsController : Controller
         var t = data.Trend;
         var sb = new StringBuilder();
 
+        // يخلي Excel يعرف أن الفاصل هو الفاصلة (حتى لو إعدادات الجهاز مختلفة)
+        sb.AppendLine("sep=,");
+
         sb.AppendLine("Trend Report");
         sb.AppendLine($"Trend,{Csv(t.Name)}");
         sb.AppendLine($"Category,{Csv(t.Category?.Name)}");
         sb.AppendLine($"Prediction,{Csv(t.Prediction)}");
         sb.AppendLine($"Trend Score,{Num(t.TrendScore)}");
         sb.AppendLine($"Confidence,{Pct(t.ConfidenceScore)}");
-        sb.AppendLine($"Generated (UTC),{DateTime.UtcNow:yyyy-MM-dd HH:mm}");
+        sb.AppendLine($"Data last updated (UTC),{DataDate(data)}");
+        sb.AppendLine($"Generated (UTC),{DateTime.UtcNow.ToString("yyyy-MM-dd HH:mm", Inv)}");
+        sb.AppendLine(Csv(Disclaimer));
         sb.AppendLine();
 
         sb.AppendLine("Evidence");
         sb.AppendLine("Source,Evidence Score,Checked (UTC)");
         foreach (var e in data.Evidence)
-            sb.AppendLine($"{Csv(e.DataSource?.SourceName)},{Num(e.EvidenceScore)},{e.CheckedAt:yyyy-MM-dd HH:mm}");
+            sb.AppendLine($"{Csv(e.DataSource?.SourceName)},{Num(e.EvidenceScore)},{e.CheckedAt.ToString("yyyy-MM-dd HH:mm", Inv)}");
         sb.AppendLine();
 
         sb.AppendLine("History");
         sb.AppendLine("Recorded (UTC),Trend Score,Confidence,Growth %");
         foreach (var h in data.History)
-            sb.AppendLine($"{h.RecordedAt:yyyy-MM-dd HH:mm},{Num(h.TrendScore)},{Num(h.ConfidenceScore)},{Num(h.GrowthRate, "0.0")}");
+            sb.AppendLine($"{h.RecordedAt.ToString("yyyy-MM-dd HH:mm", Inv)},{Num(h.TrendScore)},{Num(h.ConfidenceScore)},{Num(h.GrowthRate, "0.0")}");
 
         if (!await SaveReportAsync(userId, trendId, "CSV", ct))
             return Fail(trendId, "Report export failed. Please try again later.");
@@ -118,7 +127,9 @@ public class ReportsController : Controller
                 page.Header().Column(col =>
                 {
                     col.Item().Text("Trend Report").FontSize(20).Bold();
-                    col.Item().Text($"Generated {DateTime.UtcNow:yyyy-MM-dd HH:mm} UTC")
+                    col.Item().Text($"Generated {DateTime.UtcNow.ToString("yyyy-MM-dd HH:mm", Inv)} UTC")
+                        .FontColor(Colors.Grey.Darken1);
+                    col.Item().Text($"Data last updated: {DataDate(data)}")
                         .FontColor(Colors.Grey.Darken1);
                 });
 
@@ -140,6 +151,9 @@ public class ReportsController : Controller
                         row.RelativeItem().Element(c => Stat(c, "Confidence", Pct(t.ConfidenceScore)));
                         row.RelativeItem().Element(c => Stat(c, "Prediction (7 days)", t.Prediction ?? "-"));
                     });
+
+                    // الجملة التوضيحية
+                    col.Item().Text(Disclaimer).Italic().FontSize(9).FontColor(Colors.Grey.Darken2);
 
                     // الأدلة
                     col.Item().Text("Evidence").FontSize(13).Bold();
@@ -169,7 +183,7 @@ public class ReportsController : Controller
                             {
                                 table.Cell().Element(BodyCell).Text(e.DataSource?.SourceName ?? "-");
                                 table.Cell().Element(BodyCell).Text(Num(e.EvidenceScore));
-                                table.Cell().Element(BodyCell).Text($"{e.CheckedAt:yyyy-MM-dd HH:mm}");
+                                table.Cell().Element(BodyCell).Text(e.CheckedAt.ToString("yyyy-MM-dd HH:mm", Inv));
                             }
                         });
                     }
@@ -202,7 +216,7 @@ public class ReportsController : Controller
 
                             foreach (var h in data.History)
                             {
-                                table.Cell().Element(BodyCell).Text($"{h.RecordedAt:yyyy-MM-dd HH:mm}");
+                                table.Cell().Element(BodyCell).Text(h.RecordedAt.ToString("yyyy-MM-dd HH:mm", Inv));
                                 table.Cell().Element(BodyCell).Text(Num(h.TrendScore));
                                 table.Cell().Element(BodyCell).Text(Num(h.ConfidenceScore));
                                 table.Cell().Element(BodyCell).Text(Num(h.GrowthRate, "0.0"));
@@ -268,6 +282,20 @@ public class ReportsController : Controller
         return new ReportData(trend, evidence, history);
     }
 
+    // آخر تاريخ تحديث للبيانات (أحدث تاريخ بين التاريخ والأدلة)
+    private static string DataDate(ReportData d)
+    {
+        var dates = d.History.Select(h => (DateTime?)h.RecordedAt)
+            .Concat(d.Evidence.Select(e => (DateTime?)e.CheckedAt))
+            .Where(x => x.HasValue)
+            .Select(x => x!.Value)
+            .ToList();
+
+        return dates.Count == 0
+            ? "-"
+            : dates.Max().ToString("yyyy-MM-dd HH:mm", Inv) + " UTC";
+    }
+
     // نسجّل التقرير في جدول Reports
     private async Task<bool> SaveReportAsync(int userId, int trendId, string format, CancellationToken ct)
     {
@@ -297,7 +325,7 @@ public class ReportsController : Controller
     }
 
     private static string FileName(int trendId, string ext) =>
-        $"trend-report-{trendId}-{DateTime.UtcNow:yyyyMMdd-HHmm}.{ext}";
+        $"trend-report-{trendId}-{DateTime.UtcNow.ToString("yyyyMMdd-HHmm", Inv)}.{ext}";
 
     private static string Num(decimal? v, string fmt = "0.00") =>
         v.HasValue ? v.Value.ToString(fmt, Inv) : "-";
