@@ -43,8 +43,21 @@ builder.Services.AddHttpClient<FastApiClient>(client =>
         builder.Configuration.GetValue("FastApi:TimeoutSeconds", 120));
 });
 
+// جديد: عميل Discovery، نفس عنوان رزان لكن مهلة أطول (الطلب يأخذ دقايق)
+builder.Services.AddHttpClient<DiscoveryClient>(client =>
+{
+    client.BaseAddress = new Uri(builder.Configuration["FastApi:BaseUrl"]!);
+    client.Timeout = TimeSpan.FromMinutes(
+        builder.Configuration.GetValue("Discovery:TimeoutMinutes", 15));
+});
+
 builder.Services.AddScoped<TrendChangeNotifier>(); // جديد: خدمة إشعارات تغيّر التوقع
-builder.Services.AddHostedService<TrendRefreshService>();
+
+// جديد: موظف الاستقبال الوحيد لتحديث الكلمات (نسخة وحدة تمنع تكرار تحليل نفس الكلمة)
+builder.Services.AddSingleton<KeywordRefresher>();
+
+builder.Services.AddHostedService<TrendRefreshService>();  // الدورة اليومية (تحديث + Discovery)
+builder.Services.AddHostedService<NewKeywordWorker>();     // جديد: تحليل الكلمات الجديدة فوراً
 
 var app = builder.Build();
 
