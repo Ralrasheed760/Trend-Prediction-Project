@@ -14,18 +14,28 @@ public class TrendsController : Controller
 {
     private readonly TrendPredictionDbContext _db;
     private readonly FastApiClient _api;
+    private readonly KeywordRegistrar _registrar;
 
-    public TrendsController(TrendPredictionDbContext db, FastApiClient api)
+    public TrendsController(TrendPredictionDbContext db, FastApiClient api, KeywordRegistrar registrar)
     {
         _db = db;
         _api = api;
+        _registrar = registrar;
     }
+
+    // رزان تحفظ RecordedAt بالتوقيت المحلي. نحوله إلى UTC
+    // عشان المتصفح يعرضه بتوقيت جهاز المستخدمة الصحيح.
+    private static DateTime ToUtc(DateTime local) =>
+        DateTime.SpecifyKind(local, DateTimeKind.Local).ToUniversalTime();
 
     [HttpGet]
     public async Task<IActionResult> Index(
         int? categoryId, string? keyword, string? prediction, string? sort,
         CancellationToken ct)
     {
+        // نشيل المسافات الزايدة (مثل اللي تجي من الاقتراح التلقائي)
+        keyword = string.IsNullOrWhiteSpace(keyword) ? null : keyword.Trim();
+
         var categories = await _db.Categories
             .AsNoTracking()
             .OrderBy(c => c.Name)
@@ -57,7 +67,7 @@ public class TrendsController : Controller
         if (!model.ServiceUnavailable)
         {
             // 2) فلتر البحث وفلتر التوقع (يشمل كل الفئات)
-            if (!string.IsNullOrWhiteSpace(keyword))
+            if (keyword != null)
             {
                 all = all.Where(t => t.Name != null &&
                         t.Name.Contains(keyword, StringComparison.OrdinalIgnoreCase))
@@ -71,7 +81,7 @@ public class TrendsController : Controller
                     .ToList();
             }
 
-            // 3) عدد الترندات لكل فئة: بعد البحث والتوقع، وقبل فلتر الفئة
+            // 3) أعداد الترندات (لو احتجناها بالواجهة)
             ViewBag.CategoryCounts = all
                 .GroupBy(t => t.CategoryId)
                 .ToDictionary(g => g.Key, g => g.Count());
@@ -83,15 +93,16 @@ public class TrendsController : Controller
                 all = all.Where(t => t.CategoryId == selected).ToList();
             }
 
-            // 5) آخر تحديث لكل ترند (من TrendHistory)
+            // 5) آخر تحديث لكل ترند (من TrendHistory) محوّل إلى UTC
             var ids = all.Select(t => t.TrendId).ToList();
-            var lastUpdated = await _db.TrendHistories
+            var rawLast = await _db.TrendHistories
                 .AsNoTracking()
                 .Where(h => ids.Contains(h.TrendId))
                 .GroupBy(h => h.TrendId)
                 .Select(g => new { g.Key, Last = g.Max(h => h.RecordedAt) })
-                .ToDictionaryAsync(x => x.Key, x => (DateTime?)x.Last, ct);
+                .ToListAsync(ct);
 
+            var lastUpdated = rawLast.ToDictionary(x => x.Key, x => (DateTime?)ToUtc(x.Last));
             ViewBag.LastUpdated = lastUpdated;
 
             // 6) أي ترندات من هذي حافظتها المستخدمة الحالية (للنجمة)
@@ -124,6 +135,26 @@ public class TrendsController : Controller
         return View(model);
     }
 
+    // إضافة كلمة جديدة من صفحة الترندات (بحث غير موجود)
+    // categoryId فاضي = اكتشاف الفئة تلقائياً
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> Track(string? keyword, int? categoryId, CancellationToken ct)
+    {
+        if (!int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId))
+            return Unauthorized();
+
+        var result = await _registrar.RegisterAsync(keyword, categoryId, userId, ct);
+
+        return Json(new
+        {
+            ok = result.Status is RegisterStatus.Added or RegisterStatus.AlreadyTracked,
+            status = result.Status.ToString(),
+            message = result.Message,
+            categoryId = result.CategoryId
+        });
+    }
+
     // تستخدمها اللوحة الجانبية في Trends لجلب الخصائص (SHAP) في الخلفية
     [HttpGet]
     public async Task<IActionResult> Shap(int id, CancellationToken ct)
@@ -144,12 +175,27 @@ public class TrendsController : Controller
             return Json(new { available = false, items = Array.Empty<object>() });
         }
 
+        // القيمة الحالية لكل خاصية كنص (نفس الصيغة اللي في صفحة التفاصيل)
+        var ft = prediction.Features;
+
+        string ValueOf(string key) => ft == null ? "-" : key switch
+        {
+            "volume" => ft.Volume?.ToString("0.##") ?? "-",
+            "growth" => ft.Growth is null ? "-" : ft.Growth.Value.ToString("+0.0;-0.0;0.0") + "%",
+            "velocity" => ft.Velocity?.ToString("0.000") ?? "-",
+            "engagement" => ft.Engagement?.ToString("0.00") ?? "-",
+            "sentiment" => ft.Sentiment?.ToString("0.00") ?? "-",
+            "relevance" => ft.Relevance?.ToString("0.00") ?? "-",
+            "historical_behavior" => ft.HistoricalBehavior?.ToString("0.000") ?? "-",
+            _ => "-"
+        };
+
         // أهم 7 خصائص حسب قوة التأثير (بغض النظر عن الإشارة)
         var items = prediction.Explanation
             .Where(x => x.ShapValue != null)
             .OrderByDescending(x => Math.Abs(x.ShapValue!.Value))
             .Take(7)
-            .Select(x => new { feature = x.Feature, shap = x.ShapValue })
+            .Select(x => new { feature = x.Feature, shap = x.ShapValue, value = ValueOf(x.Feature) })
             .ToList();
 
         return Json(new { available = true, items });
@@ -184,7 +230,11 @@ public class TrendsController : Controller
             .Take(30)
             .ToListAsync(ct);
 
-        // 4) هل المستخدمة الحالية حافظة هذا الترند؟
+        // 4) نحول أوقات التاريخ إلى UTC (الصفحة تعاملها كـ UTC وتعرضها بتوقيت الجهاز)
+        foreach (var h in history)
+            h.RecordedAt = ToUtc(h.RecordedAt);
+
+        // 5) هل المستخدمة الحالية حافظة هذا الترند؟
         var isBookmarked = false;
         if (int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId))
         {

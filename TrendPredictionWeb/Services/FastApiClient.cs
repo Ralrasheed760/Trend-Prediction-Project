@@ -17,6 +17,30 @@ public class RefreshResult
     public bool IsPartial => IsCompleted && CollectionStatus == "PartialError";
 }
 
+// معلومات الكلمة اللي ترجع من POST /keywords
+public class KeywordInfoDto
+{
+    [JsonPropertyName("keywordId")] public int KeywordId { get; set; }
+    [JsonPropertyName("categoryId")] public int CategoryId { get; set; }
+    [JsonPropertyName("keyword")] public string? Keyword { get; set; }
+    [JsonPropertyName("keywordType")] public string? KeywordType { get; set; }
+    [JsonPropertyName("createdByUserId")] public int? CreatedByUserId { get; set; }
+    [JsonPropertyName("status")] public string? Status { get; set; }
+}
+
+// رد POST /keywords: Created (جديدة وتم تحليلها) أو Existing (موجودة من قبل)
+public class KeywordCreateResult
+{
+    [JsonPropertyName("status")] public string Status { get; set; } = "";
+    [JsonPropertyName("keyword")] public KeywordInfoDto? Keyword { get; set; }
+    [JsonPropertyName("pipelineExecuted")] public bool PipelineExecuted { get; set; }
+    [JsonPropertyName("pipelineSucceeded")] public bool? PipelineSucceeded { get; set; }
+    [JsonPropertyName("pipeline")] public RefreshResult? Pipeline { get; set; }
+
+    public bool IsCreated => Status == "Created";
+    public bool IsExisting => Status == "Existing";
+}
+
 public class FastApiClient
 {
     private readonly HttpClient _http;
@@ -48,6 +72,31 @@ public class FastApiClient
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
         {
             _logger.LogWarning(ex, "FastAPI refresh failed for keyword {Keyword}", keyword);
+            return null;
+        }
+    }
+
+    // ننشئ كلمة جديدة ونحللها في طلب واحد (رزان تحفظها وتشغّل التحليل)
+    public async Task<KeywordCreateResult?> CreateKeywordAsync(
+        int categoryId, string keyword, int userId, CancellationToken ct = default)
+    {
+        try
+        {
+            var url = $"/keywords?category_id={categoryId}&keyword={Uri.EscapeDataString(keyword)}&user_id={userId}";
+            var response = await _http.PostAsync(url, null, ct);
+
+            if (!response.IsSuccessStatusCode)
+            {
+                _logger.LogWarning("FastAPI /keywords returned {Code} for keyword {Keyword}",
+                    (int)response.StatusCode, keyword);
+                return null;
+            }
+
+            return await response.Content.ReadFromJsonAsync<KeywordCreateResult>(cancellationToken: ct);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
+        {
+            _logger.LogWarning(ex, "FastAPI /keywords failed for keyword {Keyword}", keyword);
             return null;
         }
     }
@@ -103,7 +152,7 @@ public class FastApiClient
         }
     }
 
-    // جديد: نسأل المساعد (Gemini) عن ترند عبر خدمة رزان
+    // نسأل المساعد (Gemini) عن ترند عبر خدمة رزان
     public async Task<ChatResponseDto?> AskAsync(
         int categoryId, string keyword, string question, CancellationToken ct = default)
     {

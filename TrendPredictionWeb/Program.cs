@@ -53,6 +53,9 @@ builder.Services.AddHttpClient<DiscoveryClient>(client =>
 
 builder.Services.AddScoped<TrendChangeNotifier>(); // جديد: خدمة إشعارات تغيّر التوقع
 
+// جديد: خدمة إضافة كلمة جديدة من صفحة البحث (فحص + تحقق شدو + حفظ)
+builder.Services.AddScoped<KeywordRegistrar>();
+
 // جديد: موظف الاستقبال الوحيد لتحديث الكلمات (نسخة وحدة تمنع تكرار تحليل نفس الكلمة)
 builder.Services.AddSingleton<KeywordRefresher>();
 

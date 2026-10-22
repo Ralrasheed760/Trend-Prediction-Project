@@ -30,6 +30,29 @@ public class KeywordRefresher
         _logger = logger;
     }
 
+    // نحجز الكلمة أثناء إنشائها عبر /keywords، عشان الحارس ما يحللها مرة ثانية
+    // يرجع null لو الكلمة شغالة عليها عملية الحين
+    public IDisposable? TryReserve(int categoryId, string keyword)
+    {
+        var key = $"{categoryId}:{keyword.Trim().ToLowerInvariant()}";
+        if (!_running.TryAdd(key, 0)) return null;
+        return new Reservation(() => _running.TryRemove(key, out _));
+    }
+
+    // يفتح الباب للكلمة عند الانتهاء
+    private sealed class Reservation : IDisposable
+    {
+        private readonly Action _release;
+        private bool _done;
+        public Reservation(Action release) => _release = release;
+        public void Dispose()
+        {
+            if (_done) return;
+            _done = true;
+            _release();
+        }
+    }
+
     // لقطة بسيطة للترند: رقمه وتوقعه الحالي
     private sealed record TrendSnapshot(int TrendId, string? Prediction);
 

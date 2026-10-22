@@ -13,17 +13,10 @@
     string CategoryName(int id) =>
         Model.Categories.FirstOrDefault(c => c.CategoryId == id)?.Name ?? "";
 
-    // لو الخدمة واقفة ما نعرض الأرقام (عشان ما تضلل)
-    bool serviceDown = Model.ServiceUnavailable;
-
-    // عدد الترندات لكل فئة
-    var counts = ViewBag.CategoryCounts as Dictionary<int, int> ?? new Dictionary<int, int>();
-    int total = ViewBag.TotalCount is int tc ? tc : 0;
-
     // الترتيب الحالي
     string sort = ViewBag.Sort as string ?? "newest";
 
-    // آخر تحديث
+    // آخر تحديث (UTC من الكنترولر)
     var lastUpdated = ViewBag.LastUpdated as Dictionary<int, DateTime?> ?? new Dictionary<int, DateTime?>();
 
     // الترندات اللي حافظتها المستخدمة (للنجمة)
@@ -36,26 +29,142 @@
     {
         if (!lastUpdated.TryGetValue(trendId, out var d) || d == null) return "Not updated yet";
         var span = DateTime.UtcNow - d.Value;
-        if (span.TotalMinutes < 60) return $"Updated {Math.Max(1, (int)span.TotalMinutes)} min ago";
+        if (span.TotalMinutes < 1) return "Updated just now";
+        if (span.TotalMinutes < 60) return $"Updated {(int)span.TotalMinutes} min ago";
         if (span.TotalHours < 24) return $"Updated {(int)span.TotalHours} h ago";
         return $"Updated {(int)span.TotalDays} days ago";
     }
+
+    // الشرح التلقائي "Understanding This Prediction" (نفصل الفقرات بـ ||)
+    string ExplanationFor(TrendPredictionWeb.Models.FastApi.TrendDto t)
+    {
+        DateTime? last = lastUpdated.TryGetValue(t.TrendId, out var lu) ? lu : null;
+        var paragraphs = TrendPredictionWeb.Services.PredictionExplainer.Explain(
+            t.Name, t.GrowthRate, t.Prediction, t.ConfidenceScore, last);
+        return string.Join("||", paragraphs);
+    }
+
+    // هل الكلمة المبحوث عنها مسموحة؟ (نفس قاعدة KeywordRegistrar وشدو)
+    // لو فيها حروف غير مسموحة (مثل العربي) ما نبدأ تحليل
+    bool keywordAllowed = !string.IsNullOrWhiteSpace(Model.Keyword)
+        && Model.Keyword.Length >= 2 && Model.Keyword.Length <= 150
+        && System.Text.RegularExpressions.Regex.IsMatch(Model.Keyword, @"^[A-Za-z0-9\s\-&'ğüşöçıİĞÜŞÖÇ]+$");
 }
 
+<style>
+    /* نفس ألوان صفحة My Interests عند شدو */
+    .tp-rules { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 12px 0 20px; }
+    .tp-rule { background: #eef0ff; border: 1px solid #c7cbf0; color: #1f2a5a; border-radius: 999px; padding: 6px 16px; font-size: 1rem; }
+    .tp-rule strong { margin-right: 4px; }
+
+    .tp-help-btn { background: #3b3fa8; color: #fff; border: none; border-radius: 999px; padding: 8px 22px; font-weight: 700; box-shadow: 0 4px 12px rgba(59, 63, 168, 0.25); transition: background .15s; }
+    .tp-help-btn:hover { background: #2f328a; color: #fff; }
+
+    .tp-overlay { position: fixed; inset: 0; z-index: 2000; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(15, 23, 60, .78); }
+    .tp-overlay[hidden] { display: none; }
+    .tp-card { width: 100%; max-width: 680px; max-height: 95vh; overflow-y: auto; background: #fff; border-radius: 20px; padding: 32px; }
+    .tp-card h2 { font-size: 2rem; font-weight: 800; margin-bottom: 4px; }
+    .tp-steps { list-style: none; padding: 0; margin: 22px 0 0; }
+    .tp-steps li { display: flex; align-items: flex-start; gap: 16px; margin-bottom: 18px; }
+    .tp-num { flex: 0 0 44px; height: 44px; display: flex; align-items: center; justify-content: center; border-radius: 50%; background: #3b3fa8; color: #fff; font-size: 1.3rem; font-weight: 800; }
+    .tp-step-title { font-size: 1.25rem; font-weight: 700; display: block; }
+    .tp-step-text { color: #4b5563; font-size: 1.05rem; }
+
+    /* الكرت: يرتفع شوي عند المرور عليه ويطلع له سهم */
+    .trend-card { transition: transform .15s, box-shadow .15s; }
+    .trend-card:hover { transform: translateY(-3px); box-shadow: 0 10px 24px rgba(59, 63, 168, .18) !important; }
+    .tp-arrow { font-size: 1.8rem; line-height: 1; color: #3b3fa8; transition: transform .15s; }
+    .trend-card:hover .tp-arrow { transform: translateX(4px); }
+
+    /* الجانبية: الشريط السفلي الثابت (الزر + السطر) مع مسافة تحت عشان زر الترجمة */
+    .tp-panel-footer { padding: 12px 16px 76px; border-top: 1px solid #e5e7eb; background: #fff; }
+</style>
+
 <h3 class="mb-1">Trends</h3>
-<p class="text-muted">Explore the latest marketing trends across all categories.</p>
+<p class="text-muted mb-0">Explore the latest marketing trends.</p>
+
+<div class="tp-rules">
+    <span class="tp-rule"><strong>Search:</strong> any keyword</span>
+    <span class="tp-rule"><strong>Filter:</strong> category, prediction, date, or score</span>
+    <span class="tp-rule"><strong>Click:</strong> any card to open it</span>
+    <button type="button" id="tpHelpBtn" class="tp-help-btn">How does this page work?</button>
+</div>
+
+@* ===== نافذة الشرح (بنفس أسلوب نافذة شدو) ===== *@
+<div id="tpHelpModal" class="tp-overlay" role="dialog" aria-modal="true" aria-labelledby="tpHelpTitle" hidden>
+    <div class="tp-card">
+        <h2 id="tpHelpTitle">How this page works</h2>
+
+        <ol class="tp-steps">
+            <li>
+                <span class="tp-num">1</span>
+                <span>
+                    <span class="tp-step-title">Search a keyword</span>
+                    <span class="tp-step-text">Type a keyword and press Search. If we already track it, you see it right away. If it is new, we check it and analyze it for you. This takes 1 to 2 minutes.</span>
+                </span>
+            </li>
+            <li>
+                <span class="tp-num">2</span>
+                <span>
+                    <span class="tp-step-title">Filter the list</span>
+                    <span class="tp-step-text">Choose a category, a prediction (Increasing, Stable or Decreasing), or the order (Newest first, Oldest first, Highest score). The list updates by itself.</span>
+                </span>
+            </li>
+            <li>
+                <span class="tp-num">3</span>
+                <span>
+                    <span class="tp-step-title">Click a trend</span>
+                    <span class="tp-step-text">Click any card to see its details on the side.</span>
+                </span>
+            </li>
+            <li>
+                <span class="tp-num">4</span>
+                <span>
+                    <span class="tp-step-title">See everything</span>
+                    <span class="tp-step-text">Then press View Full Details to see the chart, all the factors, and the evidence.</span>
+                </span>
+            </li>
+            <li>
+                <span class="tp-num">5</span>
+                <span>
+                    <span class="tp-step-title">Ask the AI assistant</span>
+                    <span class="tp-step-text">On the full page, our AI assistant explains the results in simple words. Ask it anything about the trend.</span>
+                </span>
+            </li>
+            <li>
+                <span class="tp-num">6</span>
+                <span>
+                    <span class="tp-step-title">Bookmark it</span>
+                    <span class="tp-step-text">Press the star &#9734; on a card to bookmark it. You can find it later in Bookmarks.</span>
+                </span>
+            </li>
+        </ol>
+
+        <button type="button" id="tpHelpClose" class="tp-help-btn w-100 mt-3 py-2">Got it</button>
+    </div>
+</div>
 
 @if (TempData["Message"] is string flash)
 {
     <div class="alert alert-success">@flash</div>
 }
 
-@* ===== البحث + التوقع + الترتيب (البحث يشمل كل الفئات) ===== *@
-<form method="get" asp-action="Index" class="card border-0 shadow-sm mb-3">
+@* ===== البحث + الفئة + التوقع + الترتيب ===== *@
+<form method="get" asp-action="Index" id="filterForm" class="card border-0 shadow-sm mb-4">
     <div class="card-body row g-3 align-items-end">
-        <div class="col-md-5">
+        <div class="col-md-4">
             <input type="text" class="form-control" id="keyword" name="keyword" value="@Model.Keyword"
                    placeholder="Search keywords, e.g. smartwatch, skincare..." />
+        </div>
+
+        <div class="col-md-2">
+            <select class="form-select" id="categoryId" name="categoryId">
+                <option value="">All Categories</option>
+                @foreach (var c in Model.Categories)
+                {
+                    <option value="@c.CategoryId" selected="@(c.CategoryId == Model.SelectedCategoryId)">@c.Name</option>
+                }
+            </select>
         </div>
 
         <div class="col-md-2">
@@ -68,7 +177,7 @@
             </select>
         </div>
 
-        <div class="col-md-3">
+        <div class="col-md-2">
             <select class="form-select" id="sort" name="sort">
                 <option value="newest" selected="@(sort == "newest")">Newest First</option>
                 <option value="oldest" selected="@(sort == "oldest")">Oldest First</option>
@@ -82,37 +191,6 @@
     </div>
 </form>
 
-@* ===== أزرار الفئات مع العدد (الفئة اللي عددها 0 تتعطل) ===== *@
-<div class="d-flex flex-wrap gap-2 mb-4">
-    <a asp-action="Index" asp-route-keyword="@Model.Keyword" asp-route-prediction="@Model.PredictionFilter" asp-route-sort="@sort"
-       class="btn @(Model.SelectedCategoryId == null ? "app-gradient-bg" : "btn-outline-secondary")">
-        All @if (!serviceDown) { <span class="small opacity-75">(@total)</span> }
-    </a>
-    @foreach (var c in Model.Categories)
-    {
-        var n = counts.TryGetValue(c.CategoryId, out var cnt) ? cnt : 0;
-        var isSelected = c.CategoryId == Model.SelectedCategoryId;
-
-        // نعطّلها فقط لو الخدمة شغّالة وما فيها نتائج وما هي المختارة حاليًا
-        var isDisabled = !serviceDown && n == 0 && !isSelected;
-
-        if (isDisabled)
-        {
-            <span class="btn btn-outline-secondary disabled" aria-disabled="true" title="No results for this search">
-                @c.Name <span class="small opacity-75">(@n)</span>
-            </span>
-        }
-        else
-        {
-            <a asp-action="Index" asp-route-categoryId="@c.CategoryId"
-               asp-route-keyword="@Model.Keyword" asp-route-prediction="@Model.PredictionFilter" asp-route-sort="@sort"
-               class="btn @(isSelected ? "app-gradient-bg" : "btn-outline-secondary")">
-                @c.Name @if (!serviceDown) { <span class="small opacity-75">(@n)</span> }
-            </a>
-        }
-    }
-</div>
-
 @if (Model.ServiceUnavailable)
 {
     <div class="alert alert-warning">
@@ -121,9 +199,51 @@
 }
 else if (!Model.Trends.Any())
 {
-    <div class="alert alert-info">
-        No trend analysis is available for this selection yet.
-    </div>
+    // لو فيه فلتر فعّال (فئة أو توقع) ما نعتبر الكلمة جديدة: ممكن الفلتر هو اللي يخفيها
+    bool hasFilters = Model.SelectedCategoryId.HasValue || !string.IsNullOrWhiteSpace(Model.PredictionFilter);
+
+    if (!string.IsNullOrWhiteSpace(Model.Keyword) && hasFilters)
+    {
+        <div class="alert alert-info">
+            No result for "@Model.Keyword" with the selected filters.
+            <a asp-action="Index" asp-route-keyword="@Model.Keyword">Search without filters</a>
+        </div>
+    }
+    else if (!string.IsNullOrWhiteSpace(Model.Keyword))
+    {
+        if (!keywordAllowed)
+        {
+            @* ===== كلمة فيها حروف غير مسموحة: نرفضها مباشرة بدون شدو ===== *@
+            <div class="alert alert-warning">
+                Please search using English letters, numbers, spaces, - or &amp; only.
+            </div>
+        }
+        else
+        {
+            @* ===== ما لقينا الكلمة: نبدأ التحقق والتحليل تلقائياً ===== *@
+            <div class="card border-0 shadow-sm" id="trackBox"
+                 data-track-url="@Url.Action("Track", "Trends")">
+                <div class="card-body text-center py-5">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" id="trackKeyword" value="@Model.Keyword" />
+
+                    <div id="trackSpinner" class="spinner-border text-primary mb-3" role="status" aria-hidden="true"></div>
+                    <h5 class="fw-semibold mb-1" id="trackTitle">Analyzing “@Model.Keyword”...</h5>
+                    <p class="fw-semibold mb-1" id="trackWait">This usually takes 1 to 2 minutes. The results will appear here automatically.</p>
+                    <p class="text-muted small mb-0" id="trackResult" aria-live="polite">
+                        Checking your keyword...
+                    </p>
+                    <div id="trackActions" class="mt-3"></div>
+                </div>
+            </div>
+        }
+    }
+    else
+    {
+        <div class="alert alert-info">
+            No trend analysis is available for this selection yet.
+        </div>
+    }
 }
 else
 {
@@ -148,7 +268,7 @@ else
                      data-confidence="@(t.ConfidenceScore?.ToString("0.00") ?? "-")"
                      data-growth="@(t.GrowthRate?.ToString("+0.0;-0.0;0.0") ?? "-")%"
                      data-updated="@Ago(t.TrendId)"
-                     data-saved="@(isSaved ? "1" : "0")">
+                     data-explanation="@ExplanationFor(t)">
 
                     @* نجمة الحفظ: فوق يمين الكرت (★ محفوظ، ☆ غير محفوظ) *@
                     <form asp-controller="Bookmarks" asp-action="@(isSaved ? "Remove" : "Add")" method="post"
@@ -157,7 +277,7 @@ else
                         <input type="hidden" name="returnUrl" value="@returnUrl" />
                         <button type="submit"
                                 class="btn btn-sm @(isSaved ? "btn-warning" : "btn-light border") shadow-sm"
-                                title="@(isSaved ? "Remove from bookmarks" : "Save to bookmarks")">
+                                title="@(isSaved ? "Remove from bookmarks" : "Bookmark")">
                             @(isSaved ? "★" : "☆")
                         </button>
                     </form>
@@ -190,8 +310,9 @@ else
                             </div>
                         </div>
                     </div>
-                    <div class="card-footer bg-white border-0 text-muted small">
-                        @Ago(t.TrendId)
+                    <div class="card-footer bg-white border-0 text-muted small d-flex justify-content-between align-items-center">
+                        <span>@Ago(t.TrendId)</span>
+                        <span class="tp-arrow" aria-hidden="true">&rsaquo;</span>
                     </div>
                 </div>
             </div>
@@ -199,13 +320,11 @@ else
     </div>
 }
 
-@* ===== اللوحة الجانبية (Quick View) ===== *@
+@* ===== اللوحة الجانبية على نفس شكل صفحة التفاصيل ===== *@
 <div class="offcanvas offcanvas-end" tabindex="-1" id="trendPanel"
-     data-bs-backdrop="false" data-bs-scroll="true" style="width:420px;"
+     data-bs-backdrop="false" data-bs-scroll="true" style="width:420px;max-width:100vw;"
      data-details-url="@Url.Action("Details", "Trends")"
-     data-shap-url="@Url.Action("Shap", "Trends")"
-     data-add-url="@Url.Action("Add", "Bookmarks")"
-     data-remove-url="@Url.Action("Remove", "Bookmarks")">
+     data-shap-url="@Url.Action("Shap", "Trends")">
     <div class="offcanvas-header">
         <span id="pBadge" class="badge"></span>
         <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Close"></button>
@@ -238,29 +357,73 @@ else
             </div>
         </div>
 
-        @* ===== Key Features (SHAP) من رزان ===== *@
-        <h6 class="fw-semibold mb-1">Key Features</h6>
-        <div class="text-muted small mb-2">
-            Impact on the prediction
-            <span style="color:#6366f1;">■</span> pushes toward it
-            <span style="color:#ef4444;">■</span> pushes against it
+        @* ===== شرح تلقائي للتوقع (يتولد من الأرقام بدون Gemini) ===== *@
+        <div id="pExplainBox" class="bg-light rounded p-3 mb-4 d-none">
+            <h6 class="fw-semibold mb-2">Understanding This Prediction</h6>
+            <div id="pExplain" class="small text-muted"></div>
         </div>
-        <div id="pFeatures" class="mb-4"></div>
 
-        <div class="d-flex gap-2">
-            <a id="pDetailsLink" href="#" class="btn app-gradient-bg flex-grow-1">View Full Details →</a>
-
-            <form id="pBookmarkForm" method="post" class="m-0">
-                @Html.AntiForgeryToken()
-                <input type="hidden" name="trendId" id="pTrendId" />
-                <input type="hidden" name="returnUrl" value="@returnUrl" />
-                <button type="submit" id="pBookmarkBtn" class="btn"></button>
-            </form>
+        @* ===== What influenced this prediction? (نفس تصميم صفحة التفاصيل) ===== *@
+        <h6 class="fw-semibold mb-1">What influenced this prediction?</h6>
+        <p class="text-muted small mb-2">Tap the &#9432; next to a name to see what it means.</p>
+        <div class="text-muted small mb-3">
+            <span style="color:#6366f1;">&#9632;</span> Helped the prediction (<span id="pLegendPred"></span>)
+            &nbsp;
+            <span style="color:#ef4444;">&#9632;</span> Worked against it
         </div>
+        <div id="pFeatures" class="mb-3"></div>
+    </div>
+
+    @* ===== شريط سفلي ثابت: السطر + الزر ===== *@
+    <div class="tp-panel-footer">
+        <p class="text-muted small mb-2">Open the full page for the chart, all factors, and evidence.</p>
+        <a id="pDetailsLink" href="#" class="btn app-gradient-bg w-100">View Full Details →</a>
     </div>
 </div>
 
 @section Scripts {
+    <script>
+        // ===== نافذة الشرح: فتح وإغلاق =====
+        document.addEventListener('DOMContentLoaded', function () {
+            var modal = document.getElementById('tpHelpModal');
+            var openBtn = document.getElementById('tpHelpBtn');
+            var closeBtn = document.getElementById('tpHelpClose');
+            if (!modal || !openBtn || !closeBtn) return;
+
+            function openHelp() {
+                modal.hidden = false;
+                document.body.style.overflow = 'hidden';
+                closeBtn.focus();
+            }
+            function closeHelp() {
+                modal.hidden = true;
+                document.body.style.overflow = '';
+                openBtn.focus();
+            }
+
+            openBtn.addEventListener('click', openHelp);
+            closeBtn.addEventListener('click', closeHelp);
+            // الضغط خارج البطاقة يقفلها
+            modal.addEventListener('click', function (e) { if (e.target === modal) closeHelp(); });
+            // زر Esc يقفلها
+            document.addEventListener('keydown', function (e) {
+                if (e.key === 'Escape' && !modal.hidden) closeHelp();
+            });
+        });
+    </script>
+
+    <script>
+        // ===== البحث التلقائي: أي تغيير بالفئة/التوقع/الترتيب يرسل النموذج =====
+        document.addEventListener('DOMContentLoaded', function () {
+            var form = document.getElementById('filterForm');
+            if (!form) return;
+            ['categoryId', 'prediction', 'sort'].forEach(function (id) {
+                var el = document.getElementById(id);
+                if (el) el.addEventListener('change', function () { form.submit(); });
+            });
+        });
+    </script>
+
     <script>
         document.addEventListener('DOMContentLoaded', function () {
             var panelEl = document.getElementById('trendPanel');
@@ -270,8 +433,24 @@ else
             var selected = null;
             var shapToken = 0; // يمنع نتيجة قديمة تظهر لو ضغطتي كرت ثاني بسرعة
 
+            // شرح بسيط لكل خاصية (نفس نصوص صفحة التفاصيل)
+            var FEATURE_HELP = {
+                volume: 'How popular this keyword is in Google searches right now (0 to 100).',
+                growth: 'How much interest changed from the first reading to the latest one.',
+                velocity: 'How fast interest is moving up or down.',
+                engagement: 'How much people interact (likes, comments) with related videos.',
+                sentiment: 'Whether news and videos talk about it in a positive or negative way. Below 0 is negative, above 0 is positive.',
+                relevance: 'How closely news and videos match this keyword (0 to 1).',
+                historical_behavior: 'How steady or jumpy this trend has been in the past.'
+            };
+
             function setText(id, value) {
                 document.getElementById(id).textContent = value || '';
+            }
+
+            // نحمي النص من أي HTML
+            function esc(s) {
+                return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
             }
 
             // historical_behavior  ->  Historical Behavior
@@ -281,16 +460,61 @@ else
                 });
             }
 
-            function showMessage(box, text) {
+            // نفضي الصندوق ونتخلص من النوافذ الصغيرة (ⓘ) القديمة
+            function clearBox(box) {
+                box.querySelectorAll('[data-bs-toggle="popover"]').forEach(function (el) {
+                    var p = bootstrap.Popover.getInstance(el);
+                    if (p) p.dispose();
+                });
                 box.innerHTML = '';
+            }
+
+            function showMessage(box, text) {
+                clearBox(box);
                 var p = document.createElement('div');
                 p.className = 'text-muted small';
                 p.textContent = text;
                 box.appendChild(p);
             }
 
-            // نجيب الخصائص من موقعنا (اللي يجيبها من رزان) ونرسمها أشرطة
-            function loadFeatures(trendId) {
+            // نعرض الشرح التلقائي فقرة فقرة (الفقرات مفصولة بـ ||)
+            function renderExplanation(text) {
+                var wrap = document.getElementById('pExplainBox');
+                var box = document.getElementById('pExplain');
+                box.innerHTML = '';
+
+                var parts = (text || '').split('||').filter(function (s) { return s.trim() !== ''; });
+                if (parts.length === 0) {
+                    wrap.classList.add('d-none'); // ما فيه شرح: نخفي الصندوق
+                    return;
+                }
+
+                parts.forEach(function (s, idx) {
+                    var p = document.createElement('p');
+                    p.className = idx === parts.length - 1 ? 'mb-0' : 'mb-2';
+                    p.textContent = s; // textContent: آمن
+                    box.appendChild(p);
+                });
+                wrap.classList.remove('d-none');
+            }
+
+            // نص النافذة الصغيرة: الخاصية + قيمتها الآن + تأثيرها
+            function popoverHtml(key, shap, valueText, predText) {
+                var h = '<b>What it is:</b> ' + esc(FEATURE_HELP[key] || 'A factor the model looked at.') +
+                        '<br><br><b>Value now:</b> ' + esc(valueText);
+                h += '<br><br><b>Effect:</b> ';
+                if (Math.abs(shap) < 0.0005) {
+                    h += 'none. The model did not use it for this prediction.';
+                } else {
+                    h += (shap > 0 ? 'helped the prediction ' : 'worked against the prediction ') +
+                         '&quot;' + esc(predText) + '&quot; by ' + Math.abs(shap).toFixed(3) + '.';
+                }
+                h += '<br><br><small>The value is the real measurement. The effect is how much the model used it, so a low or negative value can still push the prediction up.</small>';
+                return h;
+            }
+
+            // نجيب الخصائص من موقعنا (اللي يجيبها من رزان) ونرسمها بنفس شكل التفاصيل
+            function loadFeatures(trendId, predText) {
                 var box = document.getElementById('pFeatures');
                 var my = ++shapToken;
                 showMessage(box, 'Loading...');
@@ -314,39 +538,72 @@ else
                         data.items.forEach(function (i) {
                             max = Math.max(max, Math.abs(i.shap || 0));
                         });
-                        if (max === 0) max = 1;
 
-                        box.innerHTML = '';
+                        clearBox(box);
                         data.items.forEach(function (i) {
                             var v = i.shap || 0;
+                            var noEffect = Math.abs(v) < 0.0005;
+                            var label = prettify(i.feature);
 
                             var row = document.createElement('div');
-                            row.className = 'd-flex align-items-center mb-2 small';
+                            row.className = 'mb-3';
 
-                            var label = document.createElement('div');
-                            label.className = 'text-truncate';
-                            label.style.width = '140px';
-                            label.textContent = prettify(i.feature);
+                            // السطر العلوي: الاسم + ⓘ + Value now، ويمين التأثير
+                            var top = document.createElement('div');
+                            top.className = 'd-flex justify-content-between align-items-start small';
 
-                            var track = document.createElement('div');
-                            track.className = 'flex-grow-1 bg-light rounded mx-2';
-                            track.style.height = '8px';
+                            var left = document.createElement('div');
 
-                            var bar = document.createElement('div');
-                            bar.className = 'rounded h-100';
-                            bar.style.width = (Math.abs(v) / max * 100) + '%';
-                            bar.style.backgroundColor = v >= 0 ? '#6366f1' : '#ef4444';
-                            track.appendChild(bar);
+                            var name = document.createElement('strong');
+                            name.textContent = label;
+                            left.appendChild(name);
+
+                            var info = document.createElement('button');
+                            info.type = 'button';
+                            info.className = 'btn btn-link btn-sm p-0 ms-1 align-baseline';
+                            info.setAttribute('data-bs-toggle', 'popover');
+                            info.setAttribute('aria-label', 'What is ' + label + '?');
+                            info.innerHTML = '&#9432;';
+                            left.appendChild(info);
 
                             var val = document.createElement('div');
-                            val.className = 'text-end text-muted';
-                            val.style.width = '56px';
-                            val.textContent = (v >= 0 ? '+' : '') + v.toFixed(3);
+                            val.className = 'text-muted';
+                            val.textContent = 'Value now: ' + (i.value || '-');
+                            left.appendChild(val);
 
-                            row.appendChild(label);
+                            var effect = document.createElement('div');
+                            effect.className = 'text-muted text-end ms-2';
+                            effect.textContent = noEffect
+                                ? 'No effect'
+                                : 'Effect: ' + (v > 0 ? 'Helped ' : 'Worked against ') + (v >= 0 ? '+' : '') + v.toFixed(3);
+
+                            top.appendChild(left);
+                            top.appendChild(effect);
+                            row.appendChild(top);
+
+                            // الشريط
+                            var track = document.createElement('div');
+                            track.className = 'progress mt-1';
+                            track.style.height = '8px';
+                            var bar = document.createElement('div');
+                            bar.className = 'progress-bar';
+                            var pct = (max > 0 && !noEffect) ? Math.abs(v) / max * 100 : 0;
+                            bar.style.width = pct + '%';
+                            bar.style.backgroundColor = v >= 0 ? '#6366f1' : '#ef4444';
+                            track.appendChild(bar);
                             row.appendChild(track);
-                            row.appendChild(val);
+
                             box.appendChild(row);
+
+                            // النافذة الصغيرة (ⓘ): بالضغط، عشان تشتغل على الآيباد
+                            new bootstrap.Popover(info, {
+                                trigger: 'click',
+                                html: true,
+                                placement: 'top',
+                                container: 'body',
+                                title: label,
+                                content: popoverHtml(i.feature, v, i.value || '-', predText)
+                            });
                         });
                     })
                     .catch(function () {
@@ -369,6 +626,8 @@ else
                     setText('pScore', d.score);
                     setText('pConfidence', d.confidence);
                     setText('pGrowth', d.growth);
+                    setText('pLegendPred', d.prediction);
+                    renderExplanation(d.explanation);
 
                     var badge = document.getElementById('pBadge');
                     badge.textContent = d.prediction;
@@ -377,23 +636,24 @@ else
                     document.getElementById('pDetailsLink').href =
                         panelEl.dataset.detailsUrl + '?id=' + d.id;
 
-                    // زر Bookmark: يحفظ أو يشيل حسب الحالة
-                    var saved = d.saved === '1';
-                    var form = document.getElementById('pBookmarkForm');
-                    form.action = saved ? panelEl.dataset.removeUrl : panelEl.dataset.addUrl;
-                    document.getElementById('pTrendId').value = d.id;
-
-                    var btn = document.getElementById('pBookmarkBtn');
-                    btn.textContent = saved ? '★ Saved' : '☆ Bookmark';
-                    btn.className = 'btn ' + (saved ? 'btn-warning' : 'btn-outline-secondary');
-
                     // تمييز الكرت المختار
                     if (selected) selected.classList.remove('border', 'border-primary');
                     card.classList.add('border', 'border-primary');
                     selected = card;
 
-                    loadFeatures(d.id);
+                    loadFeatures(d.id, d.prediction);
                     panel.show();
+                });
+            });
+
+            // الضغط خارج النافذة (أو على ⓘ ثانية) يقفل الباقي. يشتغل على الآيباد
+            document.addEventListener('click', function (e) {
+                if (e.target.closest('.popover')) return;
+                var toggle = e.target.closest('[data-bs-toggle="popover"]');
+                document.querySelectorAll('[data-bs-toggle="popover"]').forEach(function (el) {
+                    if (el === toggle) return;
+                    var p = bootstrap.Popover.getInstance(el);
+                    if (p) p.hide();
                 });
             });
 
@@ -402,7 +662,116 @@ else
                 if (selected) selected.classList.remove('border', 'border-primary');
                 selected = null;
                 shapToken++; // نلغي أي طلب جاري
+                clearBox(document.getElementById('pFeatures'));
             });
+        });
+    </script>
+
+    <script>
+        // ===== كلمة جديدة: نبدأ التحقق والتحليل تلقائياً ونحدّث الصفحة لما يجهز =====
+        document.addEventListener('DOMContentLoaded', function () {
+            var box = document.getElementById('trackBox');
+            if (!box) return;
+
+            var spinner = document.getElementById('trackSpinner');
+            var title = document.getElementById('trackTitle');
+            var result = document.getElementById('trackResult');
+            var actions = document.getElementById('trackActions');
+            var tokenInput = box.querySelector('input[name="__RequestVerificationToken"]');
+
+            var POLL_EVERY_MS = 15000;   // نتأكد كل 15 ثانية
+            var MAX_POLLS = 16;          // حوالي 4 دقايق، بعدها نوقف
+            var polls = 0;
+
+            // نوقف الدوران ونخفي جملة "1 إلى 2 دقيقة" (ما عاد فيه انتظار)
+            function stopSpinner() {
+                spinner.classList.add('d-none');
+                var wait = document.getElementById('trackWait');
+                if (wait) wait.classList.add('d-none');
+            }
+
+            function setMessage(text, cls) {
+                result.className = 'small mb-0 ' + (cls || 'text-muted');
+                result.textContent = text; // textContent: آمن
+            }
+
+            function addRetryButton(label) {
+                actions.innerHTML = '';
+                var b = document.createElement('button');
+                b.type = 'button';
+                b.className = 'btn btn-outline-secondary btn-sm';
+                b.textContent = label;
+                b.addEventListener('click', function () { window.location.reload(); });
+                actions.appendChild(b);
+            }
+
+            // هل جهزت بطاقة الكلمة؟ نجيب نفس الصفحة ونشوف فيها كرت ترند
+            function pollUntilReady() {
+                polls++;
+                fetch(window.location.href, { headers: { 'Accept': 'text/html' }, cache: 'no-store' })
+                    .then(function (r) { return r.text(); })
+                    .then(function (html) {
+                        if (html.indexOf('trend-card"') !== -1) {
+                            window.location.reload();   // جهزت: نعرضها
+                            return;
+                        }
+                        if (polls >= MAX_POLLS) {
+                            stopSpinner();
+                            setMessage('The analysis is taking longer than usual. Please check again in a moment.', 'text-muted');
+                            addRetryButton('Check again');
+                            return;
+                        }
+                        setTimeout(pollUntilReady, POLL_EVERY_MS);
+                    })
+                    .catch(function () {
+                        if (polls >= MAX_POLLS) {
+                            stopSpinner();
+                            setMessage('Could not check the analysis status. Please try again.', 'text-danger');
+                            addRetryButton('Check again');
+                            return;
+                        }
+                        setTimeout(pollUntilReady, POLL_EVERY_MS);
+                    });
+            }
+
+            // نرسل الكلمة تلقائياً. بدون categoryId = اكتشاف الفئة تلقائياً
+            var body = new URLSearchParams();
+            body.append('keyword', document.getElementById('trackKeyword').value);
+
+            // مسار نسبي من data-track-url: يشتغل على ngrok ومن أي جهاز
+            fetch(box.dataset.trackUrl, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/x-www-form-urlencoded',
+                    'RequestVerificationToken': tokenInput ? tokenInput.value : '',
+                    'Accept': 'application/json'
+                },
+                body: body.toString()
+            })
+                .then(function (r) {
+                    if (!r.ok) throw new Error('bad response');
+                    return r.json();
+                })
+                .then(function (data) {
+                    if (data.ok) {
+                        // انقبلت (أو متتبعة من قبل): ننتظر جهوز التحليل
+                        // جملة الدقيقة والدقيقتين ثابتة فوق من أول لحظة
+                        setMessage(data.message, 'text-muted');
+                        setTimeout(pollUntilReady, POLL_EVERY_MS);
+                        return;
+                    }
+                    // انرفضت (إملاء، خارج المواضيع...) أو الخدمة واقفة
+                    stopSpinner();
+                    title.textContent = 'We could not analyze this keyword';
+                    setMessage(data.message, 'text-warning');
+                    if (data.status === 'Unavailable') addRetryButton('Try again');
+                })
+                .catch(function () {
+                    stopSpinner();
+                    title.textContent = 'Something went wrong';
+                    setMessage('Please try again.', 'text-danger');
+                    addRetryButton('Try again');
+                });
         });
     </script>
 }

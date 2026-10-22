@@ -12,6 +12,14 @@ public class KeywordCategoryInfo
     public List<string> Examples { get; set; } = new();
 }
 
+// [عمشاء] إضافة: عنصر واحد من قائمة scores في رد /validate (فئة + نسبة التشابه)
+public class KeywordCategoryScore
+{
+    [JsonPropertyName("category_id")] public int CategoryId { get; set; }
+    [JsonPropertyName("name")] public string Name { get; set; } = "";
+    [JsonPropertyName("similarity")] public double Similarity { get; set; }
+}
+
 public class KeywordCheckResult
 {
     [JsonPropertyName("decision")] public string Decision { get; set; } = "";
@@ -19,7 +27,17 @@ public class KeywordCheckResult
     [JsonPropertyName("similarity")] public double Similarity { get; set; }
     [JsonPropertyName("message")] public string Message { get; set; } = "";
 
+    // [عمشاء] إضافة: قائمة الفئات مرتبة من الأنسب للأقل (من رد /validate)
+    [JsonPropertyName("scores")] public List<KeywordCategoryScore> Scores { get; set; } = new();
+
     public bool IsAccepted => Decision == "accept";
+
+    // [عمشاء] إضافة: رقم الفئة الأنسب (أول عنصر في scores)، أو null لو القائمة فاضية
+    public int? BestCategoryId => Scores.Count > 0 ? Scores[0].CategoryId : null;
+
+    // [عمشاء] إضافة: رفض ما يعتمد على الفئة المختارة (إملاء / خارج المواضيع / غير صالح)
+    public bool IsCategoryIndependentRejection =>
+        Reason is "spelling" or "out_of_scope" or "invalid";
 }
 
 public class KeywordValidationClient
