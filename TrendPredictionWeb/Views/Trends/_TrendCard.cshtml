@@ -1,0 +1,100 @@
+﻿@model TrendPredictionWeb.Models.FastApi.TrendDto
+
+@{
+    var t = Model;
+
+    var lastUpdated = ViewBag.LastUpdated as Dictionary<int, DateTime?> ?? new Dictionary<int, DateTime?>();
+    var bookmarked = ViewBag.BookmarkedIds as HashSet<int> ?? new HashSet<int>();
+    var categoryNames = ViewData["CategoryNames"] as Dictionary<int, string> ?? new Dictionary<int, string>();
+
+    var returnUrl = Context.Request.Path + Context.Request.QueryString;
+    var isSaved = bookmarked.Contains(t.TrendId);
+    var categoryName = categoryNames.TryGetValue(t.CategoryId, out var cn) ? cn : "";
+
+    string BadgeClass(string? p) => p?.ToLowerInvariant() switch
+    {
+        "increasing" => "bg-success",
+        "decreasing" => "bg-danger",
+        "stable" => "bg-secondary",
+        _ => "bg-light text-dark"
+    };
+
+    string Ago(int trendId)
+    {
+        if (!lastUpdated.TryGetValue(trendId, out var d) || d == null) return "Not updated yet";
+        var span = DateTime.UtcNow - d.Value;
+        if (span.TotalMinutes < 1) return "Updated just now";
+        if (span.TotalMinutes < 60) return $"Updated {(int)span.TotalMinutes} min ago";
+        if (span.TotalHours < 24) return $"Updated {(int)span.TotalHours} h ago";
+        return $"Updated {(int)span.TotalDays} days ago";
+    }
+
+    string ExplanationFor(TrendPredictionWeb.Models.FastApi.TrendDto trend)
+    {
+        DateTime? last = lastUpdated.TryGetValue(trend.TrendId, out var lu) ? lu : null;
+        var paragraphs = TrendPredictionWeb.Services.PredictionExplainer.Explain(
+            trend.Name, trend.GrowthRate, trend.Prediction, trend.ConfidenceScore, last);
+        return string.Join("||", paragraphs);
+    }
+}
+
+<div class="col-md-6 col-xl-4">
+    <div class="card border-0 shadow-sm h-100 trend-card"
+         style="cursor:pointer;"
+         data-id="@t.TrendId"
+         data-name="@t.Name"
+         data-category="@categoryName"
+         data-description="@t.Description"
+         data-prediction="@(t.Prediction ?? "-")"
+         data-badge="@BadgeClass(t.Prediction)"
+         data-score="@(t.TrendScore?.ToString("0.00") ?? "-")"
+         data-confidence="@(t.ConfidenceScore?.ToString("0.00") ?? "-")"
+         data-growth="@(t.GrowthRate?.ToString("+0.0;-0.0;0.0") ?? "-")%"
+         data-updated="@Ago(t.TrendId)"
+         data-explanation="@ExplanationFor(t)">
+
+        <form asp-controller="Bookmarks" asp-action="@(isSaved ? "Remove" : "Add")" method="post"
+              class="position-absolute top-0 end-0 m-2" style="z-index:2;">
+            <input type="hidden" name="trendId" value="@t.TrendId" />
+            <input type="hidden" name="returnUrl" value="@returnUrl" />
+            <button type="submit"
+                    class="btn btn-sm @(isSaved ? "btn-warning" : "btn-light border") shadow-sm"
+                    title="@(isSaved ? "Remove from bookmarks" : "Bookmark")">
+                @(isSaved ? "★" : "☆")
+            </button>
+        </form>
+
+        <div class="card-body">
+            <span class="badge @BadgeClass(t.Prediction) mb-2">@(t.Prediction ?? "-")</span>
+            <h5 class="fw-semibold mb-1">@t.Name</h5>
+            <div class="text-muted small mb-2">@categoryName</div>
+
+            @if (!string.IsNullOrWhiteSpace(t.Description))
+            {
+                <p class="text-muted small mb-3"
+                   style="display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;">
+                    @t.Description
+                </p>
+            }
+
+            <div class="d-flex justify-content-between">
+                <div>
+                    <div class="text-muted small">Trend Score</div>
+                    <div class="fw-bold fs-5">@(t.TrendScore?.ToString("0.00") ?? "-")</div>
+                </div>
+                <div class="text-center">
+                    <div class="text-muted small">Confidence</div>
+                    <div class="fw-bold fs-5">@(t.ConfidenceScore?.ToString("0.00") ?? "-")</div>
+                </div>
+                <div class="text-end">
+                    <div class="text-muted small">Growth</div>
+                    <div class="fw-bold fs-5">@(t.GrowthRate?.ToString("+0.0;-0.0;0.0") ?? "-")%</div>
+                </div>
+            </div>
+        </div>
+        <div class="card-footer bg-white border-0 text-muted small d-flex justify-content-between align-items-center">
+            <span>@Ago(t.TrendId)</span>
+            <span class="tp-arrow" aria-hidden="true">&rsaquo;</span>
+        </div>
+    </div>
+</div>

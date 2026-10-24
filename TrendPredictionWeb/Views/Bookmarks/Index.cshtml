@@ -1,20 +1,12 @@
-﻿@using System.Globalization
-@model List<TrendPredictionWeb.Models.Bookmark>
+﻿@model List<TrendPredictionWeb.Models.Bookmark>
 
 @{
     ViewData["Title"] = "My Bookmarks";
-
-    string BadgeClass(string? p) => p switch
-    {
-        "Increasing" => "bg-success",
-        "Decreasing" => "bg-danger",
-        "Stable" => "bg-secondary",
-        _ => "bg-light text-dark"
-    };
-
-    // InvariantCulture = تاريخ ميلادي وأرقام ثابتة بغض النظر عن لغة الجهاز
-    var inv = CultureInfo.InvariantCulture;
 }
+
+<style>
+    footer.footer { position: static !important; }
+</style>
 
 <div class="container py-4">
     <div class="d-flex justify-content-between align-items-center mb-3">
@@ -38,36 +30,19 @@
         <div class="row g-3">
             @foreach (var b in Model)
             {
-                var t = b.Trend;
-                <div class="col-md-6 col-lg-4">
-                    <div class="card h-100 shadow-sm">
-                        <div class="card-body">
-                            <span class="badge @BadgeClass(t.Prediction) mb-2">@(t.Prediction ?? "No prediction")</span>
-                            <h5 class="card-title">
-                                <a asp-controller="Trends" asp-action="Details" asp-route-id="@t.TrendId"
-                                   class="text-decoration-none">@t.Name</a>
-                            </h5>
-                            <div class="text-muted small mb-2">@t.Category?.Name</div>
-
-                            <div class="d-flex justify-content-between small">
-                                <span>Trend Score: <strong>@(t.TrendScore?.ToString("0.00", inv) ?? "-")</strong></span>
-                                <span>Confidence: <strong>@(t.ConfidenceScore?.ToString("0.00", inv) ?? "-")</strong></span>
-                            </div>
-                        </div>
-                        <div class="card-footer bg-white d-flex justify-content-between align-items-center">
-                            <small class="text-muted">Saved @b.SavedDate.ToString("yyyy-MM-dd", inv) UTC</small>
-                            <div class="d-flex gap-2">
-                                <a asp-controller="Trends" asp-action="Details" asp-route-id="@t.TrendId"
-                                   class="btn btn-sm btn-primary">View Details</a>
-                                <form asp-action="Remove" method="post" class="m-0">
-                                    <input type="hidden" name="trendId" value="@t.TrendId" />
-                                    <button type="submit" class="btn btn-sm btn-outline-danger">Remove</button>
-                                </form>
-                            </div>
-                        </div>
-                    </div>
-                </div>
+                <partial name="_BookmarkCard" model="b" />
             }
         </div>
     }
 </div>
+
+<script>
+    document.querySelectorAll('.saved-time').forEach(function (el) {
+        var d = new Date(el.getAttribute('data-utc'));
+        if (isNaN(d.getTime())) return;
+        el.textContent = d.toLocaleString('en-US', {
+            year: 'numeric', month: 'short', day: 'numeric',
+            hour: 'numeric', minute: '2-digit'
+        });
+    });
+</script>

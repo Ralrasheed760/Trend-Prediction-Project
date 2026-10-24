@@ -1,0 +1,41 @@
+﻿@model TrendPredictionWeb.Models.ViewModels.TrendDetailsViewModel
+
+@{
+    var historyJson = System.Text.Json.JsonSerializer.Serialize(
+        Model.History.OrderBy(h => h.RecordedAt).Select(h => new
+        {
+            t = DateTime.SpecifyKind(h.RecordedAt, DateTimeKind.Utc)
+                .ToString("yyyy-MM-ddTHH:mm:ss'Z'", System.Globalization.CultureInfo.InvariantCulture),
+            score = h.TrendScore,
+            confidence = h.ConfidenceScore,
+            growth = h.GrowthRate
+        }));
+}
+
+<div class="card border-0 shadow-sm mb-4">
+    <div class="card-body">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+            <h5 class="mb-0">Historical Trend</h5>
+            <div class="d-flex flex-wrap gap-2">
+                <select id="historyMetric" class="form-select form-select-sm" style="width:auto;" aria-label="Metric">
+                    <option value="score">Trend Score</option>
+                    <option value="growth">Growth (%)</option>
+                    <option value="confidence">Confidence (%)</option>
+                </select>
+                <select id="historyPeriod" class="form-select form-select-sm" style="width:auto;" aria-label="Period">
+                    <option value="7">Last 7 days</option>
+                    <option value="30">Last 30 days</option>
+                    <option value="0" selected>All recorded</option>
+                </select>
+            </div>
+        </div>
+
+        <div id="historyMessage" class="text-muted small d-none"></div>
+        <div style="position:relative;height:280px;">
+            <canvas id="historyChart" aria-label="Historical trend chart" role="img"></canvas>
+        </div>
+
+        <div id="historyExplain" class="bg-light rounded p-3 mt-3 small d-none"></div>
+        <script type="application/json" id="historyData">@Html.Raw(historyJson)</script>
+    </div>
+</div>

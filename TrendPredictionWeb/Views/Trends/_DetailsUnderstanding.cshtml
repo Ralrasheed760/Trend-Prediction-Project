@@ -1,0 +1,25 @@
+﻿@model TrendPredictionWeb.Models.ViewModels.TrendDetailsViewModel
+
+@{
+    var t = Model.Trend;
+    var predictionText = ViewData["PredictionText"] as string;
+    var confidenceValue = ViewData["ConfidenceValue"] as double?;
+
+    double? growthValue = t.GrowthRate.HasValue ? (double?)t.GrowthRate.Value : null;
+
+    var explanation = TrendPredictionWeb.Services.PredictionExplainer.Explain(
+        t.Name, growthValue, predictionText, confidenceValue, Model.LastUpdated);
+}
+
+@if (explanation.Length > 0)
+{
+    <div class="card border-0 shadow-sm mb-4">
+        <div class="card-body">
+            <h5 class="mb-3">Understanding This Prediction</h5>
+            @for (var i = 0; i < explanation.Length; i++)
+            {
+                <p class="text-muted @(i == explanation.Length - 1 ? "mb-0" : "mb-2")">@explanation[i]</p>
+            }
+        </div>
+    </div>
+}

@@ -1,0 +1,149 @@
+﻿@model TrendPredictionWeb.Models.ViewModels.TrendDetailsViewModel
+
+@{
+    var predictionText = ViewData["PredictionText"] as string;
+
+    string FeatureLabel(string f) => f switch
+    {
+        "volume" => "Volume",
+        "growth" => "Growth",
+        "velocity" => "Velocity",
+        "engagement" => "Engagement",
+        "sentiment" => "Sentiment",
+        "relevance" => "Relevance",
+        "historical_behavior" => "Historical Behavior",
+        _ => f
+    };
+
+    string FeatureValue(string key)
+    {
+        var ft = Model.Prediction?.Features;
+        if (ft == null) return "-";
+        return key switch
+        {
+            "volume" => ft.Volume?.ToString("0.##") ?? "-",
+            "growth" => ft.Growth is null ? "-" : ft.Growth.Value.ToString("+0.0;-0.0;0.0") + "%",
+            "velocity" => ft.Velocity?.ToString("0.000") ?? "-",
+            "engagement" => ft.Engagement?.ToString("0.00") ?? "-",
+            "sentiment" => ft.Sentiment?.ToString("0.00") ?? "-",
+            "relevance" => ft.Relevance?.ToString("0.00") ?? "-",
+            "historical_behavior" => ft.HistoricalBehavior?.ToString("0.000") ?? "-",
+            _ => "-"
+        };
+    }
+
+    var featureKeys = new[] { "volume", "growth", "velocity", "engagement", "sentiment", "relevance", "historical_behavior" };
+    var featureRows = new List<(string Key, double? Shap)>();
+    if (Model.Prediction != null && Model.Prediction.Explanation.Any())
+    {
+        foreach (var item in Model.Prediction.Explanation.OrderByDescending(x => Math.Abs(x.ShapValue ?? 0)))
+        {
+            featureRows.Add((item.Feature, item.ShapValue ?? 0));
+        }
+    }
+    else if (Model.Prediction != null)
+    {
+        foreach (var k in featureKeys) featureRows.Add((k, null));
+    }
+    var maxShap = featureRows.Where(r => r.Shap.HasValue).Select(r => Math.Abs(r.Shap!.Value)).DefaultIfEmpty(0).Max();
+
+    string FeatureHelp(string key) => key switch
+    {
+        "volume" => "How popular this keyword is in Google searches right now (0 to 100).",
+        "growth" => "How much interest changed from the first reading to the latest one.",
+        "velocity" => "How fast interest is moving up or down.",
+        "engagement" => "How much people interact (likes, comments) with related videos.",
+        "sentiment" => "Whether news and videos talk about it in a positive or negative way. Below 0 is negative, above 0 is positive.",
+        "relevance" => "How closely news and videos match this keyword (0 to 1).",
+        "historical_behavior" => "How steady or jumpy this trend has been in the past.",
+        _ => "A factor the model looked at."
+    };
+
+    string PopoverHtml(string key, double? shap)
+    {
+        var sb = new System.Text.StringBuilder();
+        sb.Append("<b>What it is:</b> ").Append(System.Net.WebUtility.HtmlEncode(FeatureHelp(key))).Append("<br><br>");
+        sb.Append("<b>Value now:</b> ").Append(System.Net.WebUtility.HtmlEncode(FeatureValue(key)));
+        if (shap.HasValue)
+        {
+            sb.Append("<br><br><b>Effect:</b> ");
+            if (Math.Abs(shap.Value) < 0.0005)
+            {
+                sb.Append("none. The model did not use it for this prediction.");
+            }
+            else
+            {
+                sb.Append(shap.Value > 0 ? "helped the prediction " : "worked against the prediction ");
+                sb.Append("&quot;").Append(System.Net.WebUtility.HtmlEncode(predictionText ?? "the prediction")).Append("&quot; by ");
+                sb.Append(Math.Abs(shap.Value).ToString("0.000", System.Globalization.CultureInfo.InvariantCulture)).Append(".");
+            }
+            sb.Append("<br><br><small>The value is the real measurement. The effect is how much the model used it, so a low or negative value can still push the prediction up.</small>");
+        }
+        return sb.ToString();
+    }
+}
+
+@if (Model.Prediction != null)
+{
+    <div class="card border-0 shadow-sm mb-4">
+        <div class="card-body">
+            <h5 class="mb-1">What influenced this prediction?</h5>
+            <p class="text-muted small mb-2">
+                Tap the &#9432; next to a name to see what it means.
+            </p>
+            @if (maxShap > 0)
+            {
+                <div class="text-muted small mb-3">
+                    <span style="color:#6366f1;">&#9632;</span> Helped the prediction (@(predictionText ?? "the prediction"))
+                    &nbsp;
+                    <span style="color:#ef4444;">&#9632;</span> Worked against it
+                </div>
+            }
+
+            @if (featureRows.Count == 0)
+            {
+                <p class="text-muted mb-0">No feature data is available.</p>
+            }
+            else
+            {
+                foreach (var row in featureRows)
+                {
+                    var noEffect = row.Shap.HasValue && Math.Abs(row.Shap.Value) < 0.0005;
+                    <div class="mb-3">
+                        <div class="d-flex justify-content-between align-items-center small">
+                            <span>
+                                <strong>@FeatureLabel(row.Key)</strong>
+                                <button type="button" class="btn btn-link btn-sm p-0 ms-1 align-baseline"
+                                        data-bs-toggle="popover" data-bs-trigger="click" data-bs-html="true"
+                                        data-bs-placement="top"
+                                        data-bs-title="@FeatureLabel(row.Key)"
+                                        data-bs-content="@PopoverHtml(row.Key, row.Shap)"
+                                        aria-label="What is @FeatureLabel(row.Key)?">&#9432;</button>
+                                <span class="text-muted">&middot; Value now: @FeatureValue(row.Key)</span>
+                            </span>
+                            @if (row.Shap.HasValue)
+                            {
+                                if (noEffect)
+                                {
+                                    <span class="text-muted">No effect</span>
+                                }
+                                else
+                                {
+                                    <span class="text-muted">Effect: @(row.Shap.Value > 0 ? "Helped" : "Worked against") @(row.Shap.Value >= 0 ? "+" : "")@row.Shap.Value.ToString("0.000")</span>
+                                }
+                            }
+                        </div>
+                        @if (row.Shap.HasValue)
+                        {
+                            var pct = (maxShap > 0 && !noEffect) ? Math.Abs(row.Shap.Value) / maxShap * 100 : 0;
+                            var color = row.Shap.Value >= 0 ? "#6366f1" : "#ef4444";
+                            <div class="progress" style="height:8px;">
+                                <div class="progress-bar" style="width:@(pct.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture))%;background-color:@color;"></div>
+                            </div>
+                        }
+                    </div>
+                }
+            }
+        </div>
+    </div>
+}

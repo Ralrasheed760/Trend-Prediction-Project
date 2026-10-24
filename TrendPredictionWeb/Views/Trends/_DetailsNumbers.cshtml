@@ -1,0 +1,48 @@
+﻿@model TrendPredictionWeb.Models.ViewModels.TrendDetailsViewModel
+
+@{
+    var t = Model.Trend;
+    var predictionText = ViewData["PredictionText"] as string;
+    var confidenceValue = ViewData["ConfidenceValue"] as double?;
+
+    string confidenceText = confidenceValue.HasValue
+        ? (confidenceValue.Value * 100).ToString("0.0") + "%"
+        : "-";
+}
+
+<div class="row g-3 mb-4">
+    <div class="col-6 col-lg-3">
+        <div class="card border-0 shadow-sm h-100">
+            <div class="card-body">
+                <div class="text-muted small">Trend Score</div>
+                <div class="fw-bold fs-3">@(t.TrendScore?.ToString("0.00") ?? "-")</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="card border-0 shadow-sm h-100">
+            <div class="card-body">
+                <div class="text-muted small">Confidence</div>
+                <div class="fw-bold fs-3">@confidenceText</div>
+                <div class="text-muted small">Model certainty in its prediction, not a growth rate.</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="card border-0 shadow-sm h-100">
+            <div class="card-body">
+                <div class="text-muted small">Growth</div>
+                <div class="fw-bold fs-3">@(t.GrowthRate?.ToString("+0.0;-0.0;0.0") ?? "-")%</div>
+                <div class="text-muted small">Change in interest over the analyzed period.</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="card border-0 shadow-sm h-100">
+            <div class="card-body">
+                <div class="text-muted small">Prediction (next 7 days)</div>
+                <div class="fw-bold fs-3">@(predictionText ?? "-")</div>
+            </div>
+        </div>
+    </div>
+</div>

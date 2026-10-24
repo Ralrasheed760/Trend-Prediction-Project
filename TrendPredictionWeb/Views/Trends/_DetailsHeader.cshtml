@@ -1,0 +1,76 @@
+﻿@model TrendPredictionWeb.Models.ViewModels.TrendDetailsViewModel
+
+@{
+    var t = Model.Trend;
+    var predictionText = ViewData["PredictionText"] as string;
+    bool isBookmarked = ViewBag.IsBookmarked is true;
+    var returnUrl = Context.Request.Path + Context.Request.QueryString;
+
+    string BadgeClass(string? p) => p?.ToLowerInvariant() switch
+    {
+        "increasing" => "bg-success",
+        "decreasing" => "bg-danger",
+        "stable" => "bg-secondary",
+        _ => "bg-light text-dark"
+    };
+
+    string Ago()
+    {
+        if (Model.LastUpdated == null) return "Not updated yet";
+        var span = DateTime.UtcNow - Model.LastUpdated.Value;
+        if (span.TotalMinutes < 1) return "Updated just now";
+        if (span.TotalMinutes < 60) return $"Updated {(int)span.TotalMinutes} min ago";
+        if (span.TotalHours < 24) return $"Updated {(int)span.TotalHours} h ago";
+        return $"Updated {(int)span.TotalDays} days ago";
+    }
+}
+
+<div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mt-3 mb-3">
+    <div>
+        <span class="badge @BadgeClass(predictionText) mb-2">@(predictionText ?? "-")</span>
+        <h3 class="mb-1">@t.Name</h3>
+        <div class="text-muted">@t.Category.Name &middot; @Ago() &middot; @t.ValidationStatus</div>
+        @if (!string.IsNullOrWhiteSpace(t.Description))
+        {
+            <p class="text-muted mt-2 mb-0">@t.Description</p>
+        }
+    </div>
+
+    <div class="d-flex flex-wrap gap-2 align-items-start">
+        <a href="#assistantCard" class="td-ask-btn">&#10022; Ask the Assistant</a>
+
+        <form asp-controller="Bookmarks" asp-action="@(isBookmarked ? "Remove" : "Add")" method="post">
+            <input type="hidden" name="trendId" value="@t.TrendId" />
+            <input type="hidden" name="returnUrl" value="@returnUrl" />
+            @if (isBookmarked)
+            {
+                <button type="submit" class="btn btn-warning">&#9733; Bookmarked</button>
+            }
+            else
+            {
+                <button type="submit" class="btn btn-outline-secondary">&#9734; Bookmark</button>
+            }
+        </form>
+
+        <div class="dropdown">
+            <button class="btn btn-outline-primary dropdown-toggle" type="button"
+                    data-bs-toggle="dropdown" aria-expanded="false">
+                Export Report
+            </button>
+            <ul class="dropdown-menu dropdown-menu-end">
+                <li>
+                    <form asp-controller="Reports" asp-action="ExportPdf" method="post">
+                        <input type="hidden" name="trendId" value="@t.TrendId" />
+                        <button type="submit" class="dropdown-item d-flex align-items-center"><span class="td-file-icon td-pdf">PDF</span>Download PDF</button>
+                    </form>
+                </li>
+                <li>
+                    <form asp-controller="Reports" asp-action="ExportCsv" method="post">
+                        <input type="hidden" name="trendId" value="@t.TrendId" />
+                        <button type="submit" class="dropdown-item d-flex align-items-center"><span class="td-file-icon td-csv">CSV</span>Download CSV</button>
+                    </form>
+                </li>
+            </ul>
+        </div>
+    </div>
+</div>

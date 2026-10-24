@@ -1,0 +1,17 @@
+﻿@model string
+
+<div class="card border-0 shadow-sm" id="trackBox"
+     data-track-url="@Url.Action("Track", "Trends")">
+    <div class="card-body text-center py-5">
+        @Html.AntiForgeryToken()
+        <input type="hidden" id="trackKeyword" value="@Model" />
+
+        <div id="trackSpinner" class="spinner-border text-primary mb-3" role="status" aria-hidden="true"></div>
+        <h5 class="fw-semibold mb-1" id="trackTitle">Checking “@Model”...</h5>
+        <p class="fw-semibold mb-1 d-none" id="trackWait">This usually takes 1 to 2 minutes. The results will appear here automatically.</p>
+        <p class="text-muted small mb-0" id="trackResult" aria-live="polite">
+            We are checking that this keyword is valid.
+        </p>
+        <div id="trackActions" class="mt-3"></div>
+    </div>
+</div>

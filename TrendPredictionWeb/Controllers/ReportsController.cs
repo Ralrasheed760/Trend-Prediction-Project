@@ -45,27 +45,36 @@ public class ReportsController : Controller
         var t = data.Trend;
         var sb = new StringBuilder();
 
+        // أول سطر يخلي Excel يفصل الأعمدة بالفاصلة
+        sb.AppendLine("sep=,");
         sb.AppendLine("Trend Report");
         sb.AppendLine($"Trend,{Csv(t.Name)}");
         sb.AppendLine($"Category,{Csv(t.Category?.Name)}");
         sb.AppendLine($"Prediction,{Csv(t.Prediction)}");
         sb.AppendLine($"Trend Score,{Num(t.TrendScore)}");
         sb.AppendLine($"Confidence,{Pct(t.ConfidenceScore)}");
-        sb.AppendLine($"Generated (UTC),{DateTime.UtcNow:yyyy-MM-dd HH:mm}");
+        sb.AppendLine($"Generated,{Local(DateTime.UtcNow)}");
+        sb.AppendLine($"Data last updated,{DataUpdated(data)}");
+        sb.AppendLine($"Note,{Csv(ForecastNote)}");
         sb.AppendLine();
 
         sb.AppendLine("Evidence");
-        sb.AppendLine("Source,Match (0-1),Checked (UTC)");
+        sb.AppendLine("Source,Match (0-1),Checked");
         foreach (var e in data.Evidence)
-            sb.AppendLine($"{Csv(e.DataSource?.SourceName)},{Num(e.EvidenceScore)},{e.CheckedAt:yyyy-MM-dd HH:mm}");
+        {
+            // جوجل ترندز ما له نسبة تطابق، نخلي الخانة فاضية
+            var isGoogle = (e.DataSource?.SourceName ?? "").Contains("google", StringComparison.OrdinalIgnoreCase);
+            var match = isGoogle ? "" : Num(e.EvidenceScore);
+            sb.AppendLine($"{Csv(e.DataSource?.SourceName)},{match},{Local(e.CheckedAt)}");
+        }
         sb.AppendLine();
 
         sb.AppendLine("History");
-        sb.AppendLine("Recorded (UTC),Trend Score,Confidence,Growth %");
+        sb.AppendLine("Recorded,Trend Score,Confidence,Growth %");
         foreach (var h in data.History)
-            sb.AppendLine($"{ToUtc(h.RecordedAt):yyyy-MM-dd HH:mm},{Num(h.TrendScore)},{Num(h.ConfidenceScore)},{Num(h.GrowthRate, "0.0")}");
+            sb.AppendLine($"{Local(ToUtc(h.RecordedAt))},{Num(h.TrendScore)},{Num(h.ConfidenceScore)},{Num(h.GrowthRate, "0.0")}");
 
-        if (!await SaveReportAsync(userId, trendId, "CSV", ct))
+        if (!await SaveReportWithRetryAsync(userId, trendId, "CSV", ct))
             return Fail(trendId, "Report export failed. Please try again later.");
 
         // UTF-8 مع BOM عشان Excel يقرأه صح
@@ -73,7 +82,7 @@ public class ReportsController : Controller
             .Concat(Encoding.UTF8.GetBytes(sb.ToString()))
             .ToArray();
 
-        return File(bytes, "text/csv", FileName(trendId, "csv"));
+        return File(bytes, "text/csv", FileName(data.Trend.Name, "csv"));
     }
 
     // ================= PDF =================
@@ -89,20 +98,28 @@ public class ReportsController : Controller
         if (data.Evidence.Count == 0 && data.History.Count == 0)
             return Fail(trendId, "Insufficient data available for export.");
 
-        byte[] pdf;
-        try
+        // 5.8 تصدير PDF: لو فشل نعيد المحاولة (حتى 3 مرات) قبل ما نعرض رسالة الخطأ (5.10)
+        byte[]? pdf = null;
+        for (var attempt = 1; attempt <= MaxExportAttempts && pdf == null; attempt++)
         {
-            pdf = BuildPdf(data);
-        }
-        catch (Exception)
-        {
-            return Fail(trendId, "Report export failed. Please try again later.");
+            try
+            {
+                pdf = BuildPdf(data);
+            }
+            catch (Exception)
+            {
+                if (attempt < MaxExportAttempts)
+                    await Task.Delay(300, ct);
+            }
         }
 
-        if (!await SaveReportAsync(userId, trendId, "PDF", ct))
+        if (pdf == null)
             return Fail(trendId, "Report export failed. Please try again later.");
 
-        return File(pdf, "application/pdf", FileName(trendId, "pdf"));
+        if (!await SaveReportWithRetryAsync(userId, trendId, "PDF", ct))
+            return Fail(trendId, "Report export failed. Please try again later.");
+
+        return File(pdf, "application/pdf", FileName(data.Trend.Name, "pdf"));
     }
 
     // ================= بناء ملف الـ PDF =================
@@ -139,18 +156,18 @@ public class ReportsController : Controller
                 page.Margin(30);
                 page.DefaultTextStyle(x => x.FontSize(10));
 
-                // الرأس
-                page.Header().Column(col =>
-                {
-                    col.Item().Text("Trend Report").FontSize(20).Bold();
-                    col.Item().Text($"Generated {DateTime.UtcNow:yyyy-MM-dd HH:mm} UTC")
-                        .FontColor(Colors.Grey.Darken1);
-                });
-
                 // المحتوى
+                // العنوان والتاريخ داخل المحتوى (مو page.Header) عشان يطلعون بالصفحة الأولى فقط
                 page.Content().PaddingVertical(10).Column(col =>
                 {
-                    col.Spacing(12);
+                    col.Spacing(8);
+
+                    col.Item().Column(head =>
+                    {
+                        head.Item().Text("Trend Report").FontSize(20).Bold();
+                        head.Item().Text($"Generated {Local(DateTime.UtcNow)}")
+                            .FontColor(Colors.Grey.Darken1);
+                    });
 
                     // 1) نظرة عامة
                     col.Item().Text(t.Name).FontSize(16).Bold();
@@ -168,31 +185,48 @@ public class ReportsController : Controller
                         row.RelativeItem().Element(c => Stat(c, "Prediction (7 days)", t.Prediction ?? "-"));
                     });
 
+                    // تاريخ آخر تحديث للبيانات + توضيح إن التوقع مو مبيعات فعلية
+                    col.Item().Text($"Data last updated: {DataUpdated(data)}")
+                        .FontSize(9).FontColor(Colors.Grey.Darken1);
+                    col.Item().Text("Note: " + ForecastNote)
+                        .FontSize(9).FontColor(Colors.Grey.Darken1);
+
                     // 3) فهم التوقع بجملة بسيطة
-                    col.Item().Text("Understanding This Prediction").FontSize(13).Bold();
+                    // EnsureSpace: لو ما بقي مكان كافي تحت العنوان، العنوان ينتقل للصفحة الجاية (ما يبقى لحاله)
+                    col.Item().EnsureSpace(90).Text("Understanding This Prediction").FontSize(13).Bold();
                     col.Item().Text(BuildSummary(t, shap)).LineHeight(1.3f);
 
-                    // 4) الرسوم البيانية
-                    col.Item().Text("How It Changed Over Time").FontSize(13).Bold();
-                    ChartBlock(col, "Trend Score", "Higher means a stronger trend.", scorePoints, "#6366f1");
-                    ChartBlock(col, "Growth (%)", "Above 0 means interest is rising. Below 0 means it is falling.", growthPoints, "#16a34a");
-                    ChartBlock(col, "Confidence (%)", "How sure the model is about its prediction.", confPoints, "#f59e0b");
+                    // كل قسم يبقى كتلة وحدة (ShowEntire): لو ما وسع في الصفحة ينتقل كله للصفحة الجاية
+                    // 4) الرسوم البيانية (العنوان والرسمات الثلاث مع بعض)
+                    col.Item().ShowEntire().Column(sec =>
+                    {
+                        sec.Spacing(8);
+                        sec.Item().Text("How It Changed Over Time").FontSize(13).Bold();
+                        ChartBlock(sec, "Trend Score", scorePoints, "#6366f1", "Overall strength of the trend (0 to 1). Higher means a stronger trend.");
+                        ChartBlock(sec, "Growth (%)", growthPoints, "#16a34a", "How much interest changed over the period. Negative means interest is falling.");
+                        ChartBlock(sec, "Confidence (%)", confPoints, "#f59e0b", "How sure the model is about its prediction.");
+                    });
 
-                    // 5) ما اللي أثّر على التوقع
-                    col.Item().Text("What Influenced This Prediction").FontSize(13).Bold();
-                    if (shap.Count == 0)
+                    // 5) ما اللي أثّر على التوقع (العنوان والأشرطة والشرح مع بعض)
+                    col.Item().ShowEntire().Column(sec =>
                     {
-                        col.Item().Text("Detailed explanation is not available right now.")
-                            .FontColor(Colors.Grey.Darken1);
-                    }
-                    else
-                    {
-                        col.Item().Text(x =>
+                        sec.Spacing(8);
+                        sec.Item().Text("What Influenced This Prediction").FontSize(13).Bold();
+                        if (shap.Count == 0)
                         {
-                            x.Span("Indigo").FontColor("#6366f1").Bold();
-                            x.Span(" = helped the prediction \"" + (t.Prediction ?? "the prediction") + "\".   ");
-                            x.Span("Red").FontColor("#ef4444").Bold();
-                            x.Span(" = worked against it.");
+                            sec.Item().Text("Detailed explanation is not available right now.")
+                                .FontColor(Colors.Grey.Darken1);
+                            return;
+                        }
+
+                        // نفس مفتاح الألوان اللي بصفحة التفاصيل (مربعات ملوّنة مرسومة، لأن خط PDF ما فيه الحرف ■)
+                        sec.Item().Row(legend =>
+                        {
+                            legend.ConstantItem(8).AlignMiddle().Height(8).Background("#6366f1");
+                            legend.AutoItem().PaddingLeft(4).PaddingRight(16)
+                                .Text("Helped the prediction (" + (t.Prediction ?? "-") + ")");
+                            legend.ConstantItem(8).AlignMiddle().Height(8).Background("#ef4444");
+                            legend.AutoItem().PaddingLeft(4).Text("Worked against it");
                         });
 
                         var max = shap.Max(x => Math.Abs(x.ShapValue!.Value));
@@ -205,50 +239,68 @@ public class ReportsController : Controller
                             var none = Math.Abs(v) < 0.0005;
                             var color = none ? "#9ca3af" : (v > 0 ? "#6366f1" : "#ef4444");
                             var share = none ? 0.02 : Math.Abs(v) / max;
-                            var label = none ? "No effect" : (v > 0 ? "Helped " : "Worked against ") + v.ToString("+0.000;-0.000", Inv);
+                            var label = none ? "No effect" : "Effect: " + (v > 0 ? "Helped " : "Worked against ") + v.ToString("+0.000;-0.000", Inv);
 
-                            col.Item().Row(row =>
+                            // الاسم + القيمة الحالية (مثل صفحة التفاصيل)
+                            sec.Item().Row(row =>
                             {
-                                row.ConstantItem(105).Text(d.Title).FontSize(9);
-                                row.RelativeItem().Element(c => Bar(c, share, color));
-                                row.ConstantItem(110).AlignRight().Text(label).FontSize(9).FontColor(color);
+                                row.RelativeItem().Text(x =>
+                                {
+                                    x.Span(d.Title).Bold().FontSize(9);
+                                    x.Span("  ·  Value now: " + ValueNow(s)).FontSize(9).FontColor(Colors.Grey.Darken1);
+                                });
+                                row.ConstantItem(150).AlignRight().Text(label).FontSize(8.5f).FontColor(color);
                             });
+                            sec.Item().Element(c => Bar(c, share, color));
                         }
 
-                        // شرح كل عامل بكلمات بسيطة
-                        col.Item().PaddingTop(4).Text("What each factor means").Bold();
-                        foreach (var s in shap)
+                        // سطر يوضح "No effect" والفرق بين القيمة والأثر (نفس كلام الصفحة)
+                        sec.Item().Text("No effect = the model did not use this factor for this prediction. The value (now) is the real measurement; the effect is how much the model used it, so a low or negative value can still push the prediction up.")
+                            .FontSize(8.5f).FontColor(Colors.Grey.Darken1);
+                    });
+
+                    // شرح كل عامل بكلمات بسيطة (كتلة وحدة)
+                    if (shap.Count > 0)
+                    {
+                        col.Item().ShowEntire().Column(sec =>
                         {
-                            var d = Describe(s.Feature);
-                            var valueText = s.Value.HasValue ? $"  (now: {s.Value.Value.ToString("0.###", Inv)})" : "";
-                            col.Item().Text(x =>
+                            sec.Spacing(4);
+                            sec.Item().Text("What each factor means").Bold();
+                            foreach (var s in shap)
                             {
-                                x.Span(d.Title + ": ").Bold();
-                                x.Span(d.Meaning + valueText).FontColor(Colors.Grey.Darken2);
-                            });
-                        }
+                                var d = Describe(s.Feature);
+                                sec.Item().Text(x =>
+                                {
+                                    x.Span(d.Title + ": ").Bold();
+                                    x.Span(d.Meaning).FontColor(Colors.Grey.Darken2);
+                                });
+                            }
+                        });
                     }
 
-                    // 6) الأدلة
-                    col.Item().Text("Evidence").FontSize(13).Bold();
-                    if (evidence.Count == 0)
+                    // 6) الأدلة على شكل أشرطة (العنوان والأشرطة مع بعض)
+                    col.Item().ShowEntire().Column(sec =>
                     {
-                        col.Item().Text("No evidence recorded.").FontColor(Colors.Grey.Darken1);
-                    }
-                    else
-                    {
-                        col.Item().Text("Match shows how closely the latest news or video fits your keyword. It is not the strength of the trend.")
+                        sec.Spacing(6);
+                        sec.Item().Text("Evidence").FontSize(13).Bold();
+                        if (evidence.Count == 0)
+                        {
+                            sec.Item().Text("No evidence recorded.").FontColor(Colors.Grey.Darken1);
+                            return;
+                        }
+
+                        sec.Item().Text("Match shows how closely the latest news or video fits your keyword. It is not the strength of the trend.")
                             .FontColor(Colors.Grey.Darken1);
 
                         foreach (var e in evidence)
                         {
                             var isGoogle = (e.DataSource?.SourceName ?? "").Contains("google", StringComparison.OrdinalIgnoreCase);
-                            var when = $"Checked {e.CheckedAt:yyyy-MM-dd HH:mm} UTC";
+                            var when = $"Checked {Local(e.CheckedAt)}";
 
                             if (isGoogle)
                             {
                                 // جوجل ترندز يقيس اهتمام البحث، ما له نسبة تطابق
-                                col.Item().Row(row =>
+                                sec.Item().Row(row =>
                                 {
                                     row.ConstantItem(105).Text(e.DataSource?.SourceName ?? "-").FontSize(9);
                                     row.RelativeItem().Text("Search interest tracked").FontSize(9).FontColor(Colors.Grey.Darken1);
@@ -260,14 +312,14 @@ public class ReportsController : Controller
                             var raw = (double)(e.EvidenceScore ?? 0m);
                             var norm = Math.Clamp(raw > 1 ? raw / 100.0 : raw, 0, 1);
 
-                            col.Item().Row(row =>
+                            sec.Item().Row(row =>
                             {
                                 row.ConstantItem(105).Text(e.DataSource?.SourceName ?? "-").FontSize(9);
                                 row.RelativeItem().Element(c => Bar(c, Math.Max(norm, 0.02), "#6366f1"));
                                 row.ConstantItem(150).AlignRight().Text($"{(norm * 100).ToString("0", Inv)}% match - {when}").FontSize(8).FontColor(Colors.Grey.Darken1);
                             });
                         }
-                    }
+                    });
                 });
 
                 // التذييل
@@ -304,7 +356,7 @@ public class ReportsController : Controller
         return sb.ToString();
     }
 
-    // اسم + معنى لكل عامل (نفس أسماء صفحة التفاصيل)
+    // اسم بسيط + معنى لكل عامل
     private static (string Title, string Meaning) Describe(string? raw)
     {
         var k = (raw ?? "").ToLowerInvariant();
@@ -318,25 +370,42 @@ public class ReportsController : Controller
         return (raw ?? "-", "A factor the model used.");
     }
 
-    // رسم بياني خطي واحد (أو رسالة لو النقاط قليلة)
-    private static void ChartBlock(ColumnDescriptor col, string title, string hint, List<ChartPoint> points, string color)
+    // القيمة الحالية بنفس شكل صفحة التفاصيل (النمو بنسبة، والباقي أرقام قصيرة)
+    private static string ValueNow(ShapItemDto s)
     {
-        col.Item().Text(x =>
+        if (!s.Value.HasValue) return "-";
+        var v = s.Value.Value;
+        var k = (s.Feature ?? "").ToLowerInvariant();
+        if (k.Contains("growth")) return v.ToString("0.0", Inv) + "%";
+        return Math.Abs(v) >= 1 ? v.ToString("0.##", Inv) : v.ToString("0.###", Inv);
+    }
+
+    // رسم بياني خطي واحد (أو رسالة لو النقاط قليلة)
+    private static void ChartBlock(ColumnDescriptor col, string title, List<ChartPoint> points, string color, string note)
+    {
+        // ShowEntire: اسم الرسمة والرسمة والتاريخ يبقون مع بعض بنفس الصفحة (لو ما وسعت ينتقلون كلهم للصفحة اللي بعدها)
+        col.Item().ShowEntire().Column(c =>
         {
-            x.Span(title).Bold();
-            x.Span("   " + hint).FontSize(9).FontColor(Colors.Grey.Darken1);
+            c.Item().Text(title).Bold();
+            if (points.Count < 2)
+            {
+                c.Item().Text("Not enough history yet to draw a chart.").FontColor(Colors.Grey.Darken1);
+                return;
+            }
+
+            // ارتفاع أصغر (105) عشان الرسمات الثلاث تتسع تحت بعض في الصفحة
+            var svg = ReportCharts.LineChartSvg(points, color, 520, 105);
+            c.Item().Svg(svg);
+            c.Item().Text($"{Local(points.First().Time)} to {Local(points.Last().Time)}")
+                .FontSize(8).FontColor(Colors.Grey.Darken1);
+
+            // سطر يلخص التغيّر + شرح بسيط لمعنى الرسمة
+            var first = points.First().Value;
+            var last = points.Last().Value;
+            var dir = last > first ? "up" : (last < first ? "down" : "no change");
+            c.Item().Text($"Started at {first.ToString("0.##", Inv)}, now {last.ToString("0.##", Inv)} ({dir}). {note}")
+                .FontSize(8.5f).FontColor(Colors.Grey.Darken1);
         });
-
-        if (points.Count < 2)
-        {
-            col.Item().Text("Not enough history yet to draw a chart.").FontColor(Colors.Grey.Darken1);
-            return;
-        }
-
-        var svg = ReportCharts.LineChartSvg(points, color);
-        col.Item().Svg(svg);
-        col.Item().Text($"From {points.First().Time:yyyy-MM-dd} to {points.Last().Time:yyyy-MM-dd} (UTC). Started at {points.First().Value.ToString("0.##", Inv)}, now {points.Last().Value.ToString("0.##", Inv)}.")
-            .FontSize(8).FontColor(Colors.Grey.Darken1);
     }
 
     // شريط أفقي ملوّن (share بين 0 و 1)
@@ -371,7 +440,35 @@ public class ReportsController : Controller
 
     // ======== دوال مشتركة ========
 
-    // التاريخ في TrendHistory محفوظ بتوقيت محلي، نحوله لـ UTC
+    // الجملة اللي توضح إن Prediction توقع من النموذج
+    private const string ForecastNote = "Prediction is the model's forecast for the next 7 days, not actual sales results.";
+
+    // أحدث تاريخ بين سجل الترند (TrendHistory) والأدلة (TrendEvidence) بتوقيت UTC
+    private static string DataUpdated(ReportData d)
+    {
+        var latest = DateTime.MinValue;
+
+        foreach (var h in d.History)
+        {
+            var t = ToUtc(h.RecordedAt);
+            if (t > latest) latest = t;
+        }
+
+        foreach (var e in d.Evidence)
+        {
+            DateTime? c = e.CheckedAt;
+            if (c.HasValue && c.Value > latest) latest = c.Value;
+        }
+
+        return latest == DateTime.MinValue ? "-" : Local(latest);
+    }
+
+    // صفحات الموقع تعرض الوقت بتوقيت جهازك، فنخلي التقرير نفسه:
+    // نحوّل UTC لتوقيتنا (+3 ساعات) ونكتبه بنظام 12 ساعة (مثلاً 4:49 PM) بدون أي كلمة توقيت
+    private static string Local(DateTime? utc) =>
+        utc.HasValue ? utc.Value.AddHours(3).ToString("yyyy-MM-dd h:mm tt", Inv) : "-";
+
+    // التاريخ في التاريخ (TrendHistory) محفوظ بتوقيت محلي، نحوله لـ UTC
     private static DateTime ToUtc(DateTime? d) =>
         d.HasValue ? DateTime.SpecifyKind(d.Value, DateTimeKind.Local).ToUniversalTime() : DateTime.MinValue;
 
@@ -429,8 +526,27 @@ public class ReportsController : Controller
         }
         catch (DbUpdateException)
         {
+            // نمسح المحاولة الفاشلة من الذاكرة عشان ما تتكرر مع المحاولة الجاية
+            _db.ChangeTracker.Clear();
             return false;
         }
+    }
+
+    // عدد مرات المحاولة لما يفشل التصدير (DFD 5.10: Handle Export Failure)
+    private const int MaxExportAttempts = 3;
+
+    // نعيد محاولة تسجيل التقرير في Reports لو فشلت
+    private async Task<bool> SaveReportWithRetryAsync(int userId, int trendId, string format, CancellationToken ct)
+    {
+        for (var attempt = 1; attempt <= MaxExportAttempts; attempt++)
+        {
+            if (await SaveReportAsync(userId, trendId, format, ct))
+                return true;
+
+            if (attempt < MaxExportAttempts)
+                await Task.Delay(300, ct);
+        }
+        return false;
     }
 
     // رسالة خطأ ونرجع لصفحة التفاصيل
@@ -440,8 +556,13 @@ public class ReportsController : Controller
         return RedirectToAction("Details", "Trends", new { id = trendId });
     }
 
-    private static string FileName(int trendId, string ext) =>
-        $"trend-report-{trendId}-{DateTime.UtcNow:yyyyMMdd-HHmm}.{ext}";
+    // اسم الملف: اسم الترند + تاريخ اليوم بتوقيتنا (ونشيل الحروف الممنوعة في أسماء الملفات)
+    private static string FileName(string trendName, string ext)
+    {
+        var invalid = Path.GetInvalidFileNameChars();
+        var safe = new string(trendName.Select(ch => invalid.Contains(ch) ? '_' : ch).ToArray()).Trim();
+        return $"Trend Report - {safe} - {DateTime.UtcNow.AddHours(3):yyyy-MM-dd}.{ext}";
+    }
 
     private static string Num(decimal? v, string fmt = "0.00") =>
         v.HasValue ? v.Value.ToString(fmt, Inv) : "-";

@@ -1,0 +1,43 @@
+﻿@model TrendPredictionWeb.Models.ViewModels.TrendDetailsViewModel
+
+@{
+    var t = Model.Trend;
+    var predictionText = ViewData["PredictionText"] as string;
+    double? growthValue = t.GrowthRate.HasValue ? (double?)t.GrowthRate.Value : null;
+
+    var chips = new List<string[]>();
+    if (!string.IsNullOrWhiteSpace(predictionText))
+    {
+        chips.Add(new[] { $"Why {predictionText}?", $"Why is this trend predicted as {predictionText}?" });
+    }
+    chips.Add(new[] { "Explain SHAP simply", "Explain the SHAP values for this trend in simple words." });
+    if (growthValue is double gv && gv < 0)
+    {
+        chips.Add(new[] { "Why is growth negative?", "Why is the growth rate negative for this trend?" });
+    }
+}
+
+<div class="card border-0 shadow-sm mb-4" id="assistantCard">
+    <div class="card-body">
+        <h5 class="mb-1">Ask the Assistant <span class="td-ai-badge">&#10022; AI</span></h5>
+        <p class="text-muted small">Explains this trend's results in simple words.</p>
+
+        <div class="d-flex flex-wrap gap-2 mb-3" id="assistantChips">
+            @foreach (var chip in chips)
+            {
+                <button type="button" class="btn btn-outline-secondary btn-sm assistant-chip" data-q="@chip[1]">@chip[0]</button>
+            }
+        </div>
+
+        <div id="assistantAnswer" class="mb-3" aria-live="polite"></div>
+
+        <form id="assistantForm" asp-controller="Assistant" asp-action="Ask" method="post">
+            <input type="hidden" name="trendId" value="@t.TrendId" />
+            <div class="input-group">
+                <input type="text" name="question" id="assistantQuestion" class="form-control"
+                       maxlength="500" placeholder="e.g. Why is this trend predicted to change?" />
+                <button type="submit" id="assistantButton" class="btn btn-primary">Ask</button>
+            </div>
+        </form>
+    </div>
+</div>
