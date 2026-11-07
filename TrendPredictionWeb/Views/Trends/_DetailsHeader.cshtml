@@ -5,6 +5,8 @@
     var predictionText = ViewData["PredictionText"] as string;
     bool isBookmarked = ViewBag.IsBookmarked is true;
     var returnUrl = Context.Request.Path + Context.Request.QueryString;
+    var categoryName = t.Category?.Name ?? "";
+    bool validated = string.Equals(t.ValidationStatus, "Validated", StringComparison.OrdinalIgnoreCase);
 
     string BadgeClass(string? p) => p?.ToLowerInvariant() switch
     {
@@ -23,20 +25,80 @@
         if (span.TotalHours < 24) return $"Updated {(int)span.TotalHours} h ago";
         return $"Updated {(int)span.TotalDays} days ago";
     }
+
+    Microsoft.AspNetCore.Html.HtmlString CategoryIcon(string name)
+    {
+        var n = name.ToLowerInvariant();
+        var open = "<svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" style=\"flex:none;\">";
+        string body;
+        if (n.Contains("tech")) body = "<rect x=\"7\" y=\"2\" width=\"10\" height=\"20\" rx=\"2\"/><line x1=\"11\" y1=\"18\" x2=\"13\" y2=\"18\"/>";
+        else if (n.Contains("shop")) body = "<path d=\"M6 7h12l1 14H5z\"/><path d=\"M9 7a3 3 0 0 1 6 0\"/>";
+        else if (n.Contains("travel")) body = "<path d=\"M22 2L11 13\"/><path d=\"M22 2l-7 20-4-9-9-4z\"/>";
+        else body = "<rect x=\"4\" y=\"4\" width=\"7\" height=\"7\"/><rect x=\"13\" y=\"4\" width=\"7\" height=\"7\"/><rect x=\"4\" y=\"13\" width=\"7\" height=\"7\"/><rect x=\"13\" y=\"13\" width=\"7\" height=\"7\"/>";
+        return new Microsoft.AspNetCore.Html.HtmlString(open + body + "</svg>");
+    }
+
+    Microsoft.AspNetCore.Html.HtmlString PredArrow(string? p)
+    {
+        var open = "<svg width=\"14\" height=\"14\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"3\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" style=\"flex:none;\">";
+        string body = p?.ToLowerInvariant() switch
+        {
+            "increasing" => "<line x1=\"12\" y1=\"19\" x2=\"12\" y2=\"5\"/><polyline points=\"5 12 12 5 19 12\"/>",
+            "decreasing" => "<line x1=\"12\" y1=\"5\" x2=\"12\" y2=\"19\"/><polyline points=\"19 12 12 19 5 12\"/>",
+            "stable" => "<line x1=\"5\" y1=\"12\" x2=\"19\" y2=\"12\"/>",
+            _ => ""
+        };
+        return new Microsoft.AspNetCore.Html.HtmlString(body == "" ? "" : open + body + "</svg>");
+    }
 }
 
-<div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mt-3 mb-3">
-    <div>
-        <span class="badge @BadgeClass(predictionText) mb-2">@(predictionText ?? "-")</span>
-        <h3 class="mb-1">@t.Name</h3>
-        <div class="text-muted">@t.Category.Name &middot; @Ago() &middot; @t.ValidationStatus</div>
+<style>
+    .td-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 16px; }
+    @@media (min-width: 768px) { .td-head { flex-wrap: nowrap; } }
+    .td-head-main { flex: 1 1 auto; min-width: 0; }
+    .td-head-actions { display: flex; flex-wrap: nowrap; gap: 8px; align-items: flex-start; flex: none; }
+    .td-title-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 4px; }
+    .td-title-row h3 { margin: 0; }
+    .td-pred-badge { display: inline-flex; align-items: center; gap: 5px; font-size: .85rem; padding: .45em .75em; }
+
+    .td-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+    .td-meta .td-cat { display: inline-flex; align-items: center; gap: 6px; color: #2b1f8a; font-weight: 600; }
+    .td-meta .td-sep { opacity: .5; }
+    .td-meta .td-check { color: #16a34a; font-weight: 800; margin-left: 4px; }
+
+    .td-save-btn { background: #fff; color: #2b1f8a; border: 1.5px solid #2b1f8a; font-weight: 600; white-space: nowrap; }
+    .td-save-btn:hover { background: #eef0ff; color: #2b1f8a; border-color: #2b1f8a; }
+    .td-saved-btn { background: #eef0ff; color: #2b1f8a; border: 1.5px solid #c7cbf0; font-weight: 600; white-space: nowrap; }
+    .td-saved-btn:hover { background: #e2e5ff; color: #2b1f8a; border-color: #c7cbf0; }
+
+    .td-export-btn { background: #fff; color: #1f2a5a; border: 1.5px solid #1f2a5a; font-weight: 600; white-space: nowrap; }
+    .td-export-btn:hover, .td-export-btn:focus, .td-export-btn.show { background: #eef0ff; color: #1f2a5a; border-color: #1f2a5a; }
+
+    .td-head-actions .td-ask-btn { white-space: nowrap; }
+
+    .td-file-icon.td-pdf, .td-file-icon.td-csv { background: #eef0ff; color: #2b1f8a; }
+</style>
+
+<div class="td-head mt-3 mb-3">
+    <div class="td-head-main">
+        <div class="td-title-row">
+            <span class="badge td-pred-badge @BadgeClass(predictionText)">@PredArrow(predictionText)@(predictionText ?? "-")</span>
+            <h3>@t.Name</h3>
+        </div>
+        <div class="text-muted td-meta">
+            <span class="td-cat">@CategoryIcon(categoryName)@categoryName</span>
+            <span class="td-sep">&middot;</span>
+            <span>@Ago()</span>
+            <span class="td-sep">&middot;</span>
+            <span>@t.ValidationStatus@if (validated){<span class="td-check">&#10003;</span>}</span>
+        </div>
         @if (!string.IsNullOrWhiteSpace(t.Description))
         {
             <p class="text-muted mt-2 mb-0">@t.Description</p>
         }
     </div>
 
-    <div class="d-flex flex-wrap gap-2 align-items-start">
+    <div class="td-head-actions">
         <a href="#assistantCard" class="td-ask-btn">&#10022; Ask the Assistant</a>
 
         <form asp-controller="Bookmarks" asp-action="@(isBookmarked ? "Remove" : "Add")" method="post">
@@ -44,16 +106,16 @@
             <input type="hidden" name="returnUrl" value="@returnUrl" />
             @if (isBookmarked)
             {
-                <button type="submit" class="btn btn-warning">&#9733; Bookmarked</button>
+                <button type="submit" class="btn td-saved-btn">&#9733; Bookmarked</button>
             }
             else
             {
-                <button type="submit" class="btn btn-outline-secondary">&#9734; Bookmark</button>
+                <button type="submit" class="btn td-save-btn">&#9734; Bookmark</button>
             }
         </form>
 
         <div class="dropdown">
-            <button class="btn btn-outline-primary dropdown-toggle" type="button"
+            <button class="btn td-export-btn dropdown-toggle" type="button"
                     data-bs-toggle="dropdown" aria-expanded="false">
                 Export Report
             </button>

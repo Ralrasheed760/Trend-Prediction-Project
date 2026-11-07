@@ -14,13 +14,23 @@
 
 <div class="card border-0 shadow-sm mb-4">
     <div class="card-body">
-        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-            <h5 class="mb-0">Historical Trend</h5>
+        <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
+            <div>
+                <h5 class="fw-bold mb-0">
+                    Historical Trend
+                    <button type="button" class="btn btn-link btn-sm p-0 align-baseline"
+                            data-bs-toggle="popover" data-bs-trigger="click" data-bs-html="true"
+                            data-bs-placement="top" data-bs-title="Historical Trend"
+                            data-bs-content="How the numbers of this trend changed over time. Choose what to show and for how long."
+                            aria-label="About this section">&#9432;</button>
+                </h5>
+                <div id="historySubtitle" class="text-muted small">Change in interest over time (Trend Strength)</div>
+            </div>
             <div class="d-flex flex-wrap gap-2">
                 <select id="historyMetric" class="form-select form-select-sm" style="width:auto;" aria-label="Metric">
-                    <option value="score">Trend Score</option>
-                    <option value="growth">Growth (%)</option>
-                    <option value="confidence">Confidence (%)</option>
+                    <option value="score">Trend Strength</option>
+                    <option value="growth">Interest Change (%)</option>
+                    <option value="confidence">Confidence</option>
                 </select>
                 <select id="historyPeriod" class="form-select form-select-sm" style="width:auto;" aria-label="Period">
                     <option value="7">Last 7 days</option>
@@ -31,11 +41,34 @@
         </div>
 
         <div id="historyMessage" class="text-muted small d-none"></div>
-        <div style="position:relative;height:280px;">
-            <canvas id="historyChart" aria-label="Historical trend chart" role="img"></canvas>
+
+        <div class="row g-3 align-items-stretch">
+            <div class="col-lg-8">
+                <div style="position:relative;height:300px;">
+                    <canvas id="historyChart" aria-label="Historical trend chart" role="img"></canvas>
+                </div>
+            </div>
+            <div class="col-lg-4">
+                <div id="historyExplain" class="h-100 p-3 small d-none" style="background:#fffdf7;border:1px solid #fde68a;border-radius:16px;"></div>
+            </div>
         </div>
 
-        <div id="historyExplain" class="bg-light rounded p-3 mt-3 small d-none"></div>
         <script type="application/json" id="historyData">@Html.Raw(historyJson)</script>
     </div>
 </div>
+
+<script>
+    (function () {
+        var sel = document.getElementById('historyMetric');
+        var sub = document.getElementById('historySubtitle');
+        if (!sel || !sub) return;
+        var texts = {
+            score: 'Change in interest over time (Trend Strength)',
+            growth: 'How interest changed over time (Interest Change)',
+            confidence: 'How sure the model was over time (Confidence)'
+        };
+        sel.addEventListener('change', function () {
+            sub.textContent = texts[sel.value] || texts.score;
+        });
+    })();
+</script>

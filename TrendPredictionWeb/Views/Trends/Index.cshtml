@@ -49,6 +49,25 @@
             color: #fff;
         }
 
+    .tp-field {
+        position: relative;
+    }
+
+    .tp-field-icon {
+        position: absolute;
+        left: 14px;
+        top: 50%;
+        transform: translateY(-50%);
+        display: inline-flex;
+        color: #3b3fa8;
+        pointer-events: none;
+        z-index: 2;
+    }
+
+    .tp-field .form-control {
+        padding-left: 44px;
+    }
+
     .tp-overlay {
         position: fixed;
         inset: 0;
@@ -144,22 +163,87 @@
     }
 
     .tp-key {
-        background: #e9ecef;
-        color: #495057;
+        background: #fff;
+        border: 1px solid #e2e8f0;
+        color: #64748b;
         border-radius: 999px;
         padding: 4px 12px;
         font-size: .8rem;
     }
 
         .tp-key strong {
-            color: #212529;
-            margin-right: 4px;
+            color: #1e293b;
+            margin-right: 2px;
         }
 
+    .tp-layout {
+        display: flex;
+        align-items: flex-start;
+        gap: 16px;
+    }
+
+    .tp-cards {
+        flex: 1 1 auto;
+        min-width: 0;
+    }
+
+    .tp-side {
+        display: none;
+        flex: 0 0 440px;
+        width: 440px;
+        position: sticky;
+        top: 16px;
+        max-height: calc(100vh - 32px);
+        overflow-y: auto;
+        background: #fff;
+        border: 1px solid #e5e7eb;
+        border-radius: 16px;
+        box-shadow: 0 6px 24px rgba(31, 42, 90, .12);
+    }
+
+    .tp-layout.tp-open .tp-side {
+        display: block;
+    }
+
+    .tp-layout.tp-open .tp-cards .row > [class*="col-"] {
+        flex: 0 0 100%;
+        width: 100%;
+        max-width: 100%;
+    }
+
+    @@media (min-width: 1200px) {
+        .tp-layout.tp-open .tp-cards .row > [class*="col-"] {
+            flex: 0 0 50%;
+            width: 50%;
+            max-width: 50%;
+        }
+    }
+
     .tp-panel-footer {
-        padding: 12px 16px 76px;
+        position: sticky;
+        bottom: 0;
+        padding: 12px 16px 16px;
         border-top: 1px solid #e5e7eb;
         background: #fff;
+    }
+
+    @@media (max-width: 991.98px) {
+        .tp-side {
+            flex-basis: 390px;
+            width: 390px;
+        }
+    }
+
+    @@media (max-width: 767.98px) {
+        .tp-layout.tp-open .tp-side {
+            position: fixed;
+            inset: 0;
+            width: 100%;
+            max-width: none;
+            max-height: none;
+            border-radius: 0;
+            z-index: 1050;
+        }
     }
 
     footer.footer {
@@ -176,7 +260,7 @@
 
 <div class="tp-rules">
     <span class="tp-rule"><strong>Search:</strong> a keyword, e.g. Smartwatch</span>
-    <span class="tp-rule"><strong>Filter:</strong> category, prediction, date, or score</span>
+    <span class="tp-rule"><strong>Filter:</strong> category, prediction, date, or strength</span>
     <span class="tp-rule"><strong>Click:</strong> any card for details and the AI Assistant</span>
     <button type="button" id="tpHelpBtn" class="tp-help-btn">How does this page work?</button>
 </div>
@@ -191,8 +275,13 @@
 <form method="get" asp-action="Index" id="filterForm" class="card border-0 shadow-sm mb-4">
     <div class="card-body row g-3 align-items-end">
         <div class="col-md-4">
-            <input type="text" class="form-control" id="keyword" name="keyword" value="@Model.Keyword"
-                   placeholder="Search keywords, e.g. smartwatch, skincare..." />
+            <div class="tp-field">
+                <span class="tp-field-icon" aria-hidden="true">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7" /><line x1="21" y1="21" x2="16.5" y2="16.5" /></svg>
+                </span>
+                <input type="text" class="form-control" id="keyword" name="keyword" value="@Model.Keyword"
+                       placeholder="Search keywords, e.g. smartwatch, skincare..." />
+            </div>
         </div>
 
         <div class="col-md-2">
@@ -219,7 +308,7 @@
             <select class="form-select" id="sort" name="sort">
                 <option value="newest" selected="@(sort == "newest")">Newest First</option>
                 <option value="oldest" selected="@(sort == "oldest")">Oldest First</option>
-                <option value="score" selected="@(sort == "score")">Highest Score</option>
+                <option value="score" selected="@(sort == "score")">Highest Strength</option>
             </select>
         </div>
 
@@ -271,20 +360,54 @@ else
     <p class="text-muted mb-2">@Model.Trends.Count trends found</p>
 
     <div class="tp-keys mb-3">
-        <span class="tp-key"><strong>Trend Score</strong> how strong the trend is (0 to 1)</span>
-        <span class="tp-key"><strong>Confidence</strong> how sure the model is (0 to 1)</span>
-        <span class="tp-key"><strong>Growth</strong> how interest changed</span>
+        <span class="tp-key">
+            <strong>Trend Strength</strong>
+            <button type="button" class="btn btn-link btn-sm p-0 align-baseline"
+                    data-bs-toggle="popover" data-bs-trigger="click" data-bs-html="true"
+                    data-bs-container="body" data-bs-placement="bottom" data-bs-title="Trend Strength"
+                    data-bs-content="A score from 0 to 100 showing how strong the trend is.<br><br><b>Low:</b> under 35<br><b>Moderate:</b> 35 to 44<br><b>High:</b> 45 and above"
+                    aria-label="What is Trend Strength?">
+                &#9432;
+            </button>
+            how strong the trend is
+        </span>
+        <span class="tp-key">
+            <strong>Confidence</strong>
+            <button type="button" class="btn btn-link btn-sm p-0 align-baseline"
+                    data-bs-toggle="popover" data-bs-trigger="click" data-bs-html="true"
+                    data-bs-container="body" data-bs-placement="bottom" data-bs-title="Confidence"
+                    data-bs-content="How certain the model is about its prediction.<br><br><b>Low:</b> under 50<br><b>Moderate:</b> 50 to 64<br><b>High:</b> 65 and above"
+                    aria-label="What is Confidence?">
+                &#9432;
+            </button>
+            how certain the prediction is
+        </span>
+        <span class="tp-key">
+            <strong>Interest Change</strong>
+            <button type="button" class="btn btn-link btn-sm p-0 align-baseline"
+                    data-bs-toggle="popover" data-bs-trigger="click" data-bs-html="true"
+                    data-bs-container="body" data-bs-placement="bottom" data-bs-title="Interest Change"
+                    data-bs-content="How interest changed over the period we analyzed, from the first reading to the latest one.<br><br><b>Increase:</b> more than +1%<br><b>Decrease:</b> less than -1%<br><b>Stable:</b> within 1%"
+                    aria-label="What is Interest Change?">
+                &#9432;
+            </button>
+            how interest changed
+        </span>
     </div>
 
-    <div class="row g-3">
-        @foreach (var t in Model.Trends)
-        {
-            <partial name="_TrendCard" model="t" />
-        }
+    <div class="tp-layout" id="tpLayout">
+        <div class="tp-cards">
+            <div class="row g-3">
+                @foreach (var t in Model.Trends)
+                {
+                    <partial name="_TrendCard" model="t" />
+                }
+            </div>
+        </div>
+
+        <partial name="_TrendPanel" />
     </div>
 }
-
-<partial name="_TrendPanel" />
 
 @section Scripts {
     <script>
@@ -327,23 +450,45 @@ else
 
     <script>
         document.addEventListener('DOMContentLoaded', function () {
-            var panelEl = document.getElementById('trendPanel');
-            if (!panelEl || typeof bootstrap === 'undefined') return;
+            if (typeof bootstrap === 'undefined') return;
+            document.querySelectorAll('.tp-keys [data-bs-toggle="popover"], #trendPanel [data-bs-toggle="popover"]').forEach(function (el) {
+                new bootstrap.Popover(el);
+            });
+        });
+    </script>
 
-            var panel = bootstrap.Offcanvas.getOrCreateInstance(panelEl);
+    <script>
+        document.addEventListener('DOMContentLoaded', function () {
+            var panelEl = document.getElementById('trendPanel');
+            var layout = document.getElementById('tpLayout');
+            if (!panelEl || !layout || typeof bootstrap === 'undefined') return;
 
             var selected = null;
-            var shapToken = 0;
 
-            var FEATURE_HELP = {
-                volume: 'How popular this keyword is in Google searches right now (0 to 100).',
-                growth: 'How much interest changed from the first reading to the latest one.',
-                velocity: 'How fast interest is moving up or down.',
-                engagement: 'How much people interact (likes, comments) with related videos.',
-                sentiment: 'Whether news and videos talk about it in a positive or negative way. Below 0 is negative, above 0 is positive.',
-                relevance: 'How closely news and videos match this keyword (0 to 1).',
-                historical_behavior: 'How steady or jumpy this trend has been in the past.'
+            function openPanel() {
+                layout.classList.add('tp-open');
+                panelEl.scrollTop = 0;
+            }
+
+            function closePanel() {
+                layout.classList.remove('tp-open');
+                if (selected) selected.classList.remove('border', 'border-primary');
+                selected = null;
+            }
+
+            var ARROW = {
+                up: '<line x1="12" y1="19" x2="12" y2="5"/><polyline points="6 11 12 5 18 11"/>',
+                down: '<line x1="12" y1="5" x2="12" y2="19"/><polyline points="6 13 12 19 18 13"/>',
+                flat: '<line x1="4" y1="12" x2="20" y2="12"/><polyline points="14 6 20 12 14 18"/>'
             };
+
+            function svg(inner, size) {
+                return '<svg width="' + size + '" height="' + size + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none;">' + inner + '</svg>';
+            }
+
+            function arrowSvg(kind, size) {
+                return svg(ARROW[kind] || ARROW.flat, size);
+            }
 
             function setText(id, value) {
                 document.getElementById(id).textContent = value || '';
@@ -353,156 +498,35 @@ else
                 return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
             }
 
-            function prettify(name) {
-                return (name || '').replace(/_/g, ' ').replace(/\b\w/g, function (c) {
-                    return c.toUpperCase();
-                });
-            }
-
-            function clearBox(box) {
-                box.querySelectorAll('[data-bs-toggle="popover"]').forEach(function (el) {
-                    var p = bootstrap.Popover.getInstance(el);
-                    if (p) p.dispose();
-                });
-                box.innerHTML = '';
-            }
-
-            function showMessage(box, text) {
-                clearBox(box);
-                var p = document.createElement('div');
-                p.className = 'text-muted small';
-                p.textContent = text;
-                box.appendChild(p);
+            function pill(el, word, style) {
+                el.textContent = word || '-';
+                el.style.cssText = (style || '') + 'border-radius:999px;padding:2px 12px;font-size:14px;font-weight:700;display:inline-block;';
             }
 
             function renderExplanation(text) {
                 var wrap = document.getElementById('pExplainBox');
-                var box = document.getElementById('pExplain');
-                box.innerHTML = '';
-
-                var parts = (text || '').split('||').filter(function (s) { return s.trim() !== ''; });
-                if (parts.length === 0) {
+                var parts = (text || '').split('||');
+                if (parts.length < 3 || parts[0].trim() === '') {
                     wrap.classList.add('d-none');
                     return;
                 }
 
-                parts.forEach(function (s, idx) {
-                    var p = document.createElement('p');
-                    p.className = idx === parts.length - 1 ? 'mb-0' : 'mb-2';
-                    p.textContent = s;
-                    box.appendChild(p);
-                });
+                var colors = { up: '#198754', down: '#dc3545', flat: '#6c757d' };
+                var kind = ARROW[parts[2]] ? parts[2] : 'flat';
+                var iconEl = document.getElementById('pExplainIcon');
+                iconEl.innerHTML = arrowSvg(kind, 22);
+                iconEl.style.color = colors[kind];
+
+                document.getElementById('pExplainHead').textContent = parts[0];
+                document.getElementById('pExplain').textContent = parts[1];
                 wrap.classList.remove('d-none');
             }
 
-            function popoverHtml(key, shap, valueText, predText) {
-                var h = '<b>What it is:</b> ' + esc(FEATURE_HELP[key] || 'A factor the model looked at.') +
-                        '<br><br><b>Value now:</b> ' + esc(valueText);
-                h += '<br><br><b>Effect:</b> ';
-                if (Math.abs(shap) < 0.0005) {
-                    h += 'none. The model did not use it for this prediction.';
-                } else {
-                    h += (shap > 0 ? 'helped the prediction ' : 'worked against the prediction ') +
-                         '&quot;' + esc(predText) + '&quot; by ' + Math.abs(shap).toFixed(3) + '.';
-                }
-                h += '<br><br><small>The value is the real measurement. The effect is how much the model used it, so a low or negative value can still push the prediction up.</small>';
-                return h;
-            }
+            document.getElementById('pClose').addEventListener('click', closePanel);
 
-            function loadFeatures(trendId, predText) {
-                var box = document.getElementById('pFeatures');
-                var my = ++shapToken;
-                showMessage(box, 'Loading...');
-
-                fetch(panelEl.dataset.shapUrl + '?id=' + trendId, {
-                    headers: { 'Accept': 'application/json' }
-                })
-                    .then(function (r) {
-                        if (!r.ok) throw new Error('bad response');
-                        return r.json();
-                    })
-                    .then(function (data) {
-                        if (my !== shapToken) return;
-
-                        if (!data.available || !data.items || data.items.length === 0) {
-                            showMessage(box, 'Detailed feature analysis is not available right now.');
-                            return;
-                        }
-
-                        var max = 0;
-                        data.items.forEach(function (i) {
-                            max = Math.max(max, Math.abs(i.shap || 0));
-                        });
-
-                        clearBox(box);
-                        data.items.forEach(function (i) {
-                            var v = i.shap || 0;
-                            var noEffect = Math.abs(v) < 0.0005;
-                            var label = prettify(i.feature);
-
-                            var row = document.createElement('div');
-                            row.className = 'mb-3';
-
-                            var top = document.createElement('div');
-                            top.className = 'd-flex justify-content-between align-items-start small';
-
-                            var left = document.createElement('div');
-
-                            var name = document.createElement('strong');
-                            name.textContent = label;
-                            left.appendChild(name);
-
-                            var info = document.createElement('button');
-                            info.type = 'button';
-                            info.className = 'btn btn-link btn-sm p-0 ms-1 align-baseline';
-                            info.setAttribute('data-bs-toggle', 'popover');
-                            info.setAttribute('aria-label', 'What is ' + label + '?');
-                            info.innerHTML = '&#9432;';
-                            left.appendChild(info);
-
-                            var val = document.createElement('div');
-                            val.className = 'text-muted';
-                            val.textContent = 'Value now: ' + (i.value || '-');
-                            left.appendChild(val);
-
-                            var effect = document.createElement('div');
-                            effect.className = 'text-muted text-end ms-2';
-                            effect.textContent = noEffect
-                                ? 'No effect'
-                                : 'Effect: ' + (v > 0 ? 'Helped ' : 'Worked against ') + (v >= 0 ? '+' : '') + v.toFixed(3);
-
-                            top.appendChild(left);
-                            top.appendChild(effect);
-                            row.appendChild(top);
-
-                            var track = document.createElement('div');
-                            track.className = 'progress mt-1';
-                            track.style.height = '8px';
-                            var bar = document.createElement('div');
-                            bar.className = 'progress-bar';
-                            var pct = (max > 0 && !noEffect) ? Math.abs(v) / max * 100 : 0;
-                            bar.style.width = pct + '%';
-                            bar.style.backgroundColor = v >= 0 ? '#6366f1' : '#ef4444';
-                            track.appendChild(bar);
-                            row.appendChild(track);
-
-                            box.appendChild(row);
-
-                            new bootstrap.Popover(info, {
-                                trigger: 'click',
-                                html: true,
-                                placement: 'top',
-                                container: 'body',
-                                title: label,
-                                content: popoverHtml(i.feature, v, i.value || '-', predText)
-                            });
-                        });
-                    })
-                    .catch(function () {
-                        if (my !== shapToken) return;
-                        showMessage(box, 'Detailed feature analysis is not available right now.');
-                    });
-            }
+            document.addEventListener('keydown', function (e) {
+                if (e.key === 'Escape' && layout.classList.contains('tp-open')) closePanel();
+            });
 
             document.querySelectorAll('.trend-card').forEach(function (card) {
                 card.addEventListener('click', function (e) {
@@ -513,16 +537,26 @@ else
                     setText('pName', d.name);
                     setText('pCategory', d.category);
                     setText('pUpdated', d.updated);
-                    setText('pDescription', d.description);
                     setText('pScore', d.score);
-                    setText('pConfidence', d.confidence);
-                    setText('pGrowth', d.growth);
-                    setText('pLegendPred', d.prediction);
+                    setText('pConfScore', d.confidence);
+                    pill(document.getElementById('pStrengthPill'), d.strengthWord, d.strengthStyle);
+                    pill(document.getElementById('pConfPill'), d.confidenceWord, d.confidenceStyle);
+
+                    var tiles = { up: '#f0fdf4', down: '#fef2f2', flat: '#f8fafc' };
+                    var changeKind = ARROW[d.changeKind] ? d.changeKind : 'flat';
+                    document.getElementById('pChangeTile').style.background = tiles[changeKind];
+                    var changeWord = document.getElementById('pChangeWord');
+                    changeWord.style.color = d.changeColor;
+                    changeWord.innerHTML = arrowSvg(changeKind, 22) + '<span>' + esc(d.changeWord) + '</span>';
+                    var changeText = document.getElementById('pChangeText');
+                    changeText.style.color = d.changeColor;
+                    changeText.textContent = d.changeText;
+
                     renderExplanation(d.explanation);
 
                     var badge = document.getElementById('pBadge');
-                    badge.textContent = d.prediction;
-                    badge.className = 'badge ' + d.badge;
+                    badge.style.background = d.predBg;
+                    badge.innerHTML = esc(d.prediction) + ' ' + arrowSvg(d.predKind, 18);
 
                     document.getElementById('pDetailsLink').href =
                         panelEl.dataset.detailsUrl + '?id=' + d.id;
@@ -534,8 +568,7 @@ else
                     card.classList.add('border', 'border-primary');
                     selected = card;
 
-                    loadFeatures(d.id, d.prediction);
-                    panel.show();
+                    openPanel();
                 });
             });
 
@@ -549,11 +582,13 @@ else
                 });
             });
 
-            panelEl.addEventListener('hidden.bs.offcanvas', function () {
-                if (selected) selected.classList.remove('border', 'border-primary');
-                selected = null;
-                shapToken++;
-                clearBox(document.getElementById('pFeatures'));
+            document.addEventListener('click', function (e) {
+                if (!layout.classList.contains('tp-open')) return;
+                if (e.target.closest('#trendPanel')) return;
+                if (e.target.closest('.trend-card')) return;
+                if (e.target.closest('.popover')) return;
+                if (e.target.closest('[data-bs-toggle="popover"]')) return;
+                closePanel();
             });
         });
     </script>

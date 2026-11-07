@@ -2,27 +2,31 @@
 
 @if (!Model.Items.Any())
 {
-    <div class="alert alert-light border">No notifications.</div>
+    <div class="nt-empty">No notifications.</div>
 }
 
-<div class="list-group mb-3">
+<div class="mb-3">
     @foreach (var n in Model.Items)
     {
-        @* Amshaa: DB stores UTC, the browser shows it in the device's time zone *@
         var utc = DateTime.SpecifyKind(n.CreatedAt, DateTimeKind.Utc);
 
-        <div class="list-group-item d-flex justify-content-between align-items-start @(n.IsRead ? "" : "list-group-item-primary")">
-            <div>
+        <div class="nt-item @(n.IsRead ? "" : "nt-unread")">
+            <span class="@(n.IsRead ? "nt-read-dot" : "nt-dot")"></span>
+            <div class="nt-body">
                 <div class="@(n.IsRead ? "" : "fw-bold")">@n.Message</div>
-                <small class="text-muted"><span class="js-local-time" data-utc='@utc.ToString("o")'>@n.CreatedAt.ToString("yyyy-MM-dd HH:mm") UTC</span> | Trend #@n.TrendId</small>
+                <div class="nt-meta">
+                    <span class="js-local-time" data-utc='@utc.ToString("o")'>@n.CreatedAt.ToString("yyyy-MM-dd HH:mm") UTC</span>
+                    |
+                    <a asp-controller="Trends" asp-action="Details" asp-route-id="@n.TrendId">View details</a>
+                </div>
             </div>
             @if (!n.IsRead)
             {
-                <form asp-action="MarkRead" method="post">
+                <form asp-action="MarkRead" method="post" class="m-0">
                     <input type="hidden" name="id" value="@n.NotificationId" />
                     <input type="hidden" name="unreadOnly" value="@Model.UnreadOnly" />
                     <input type="hidden" name="page" value="@Model.Page" />
-                    <button type="submit" class="btn btn-sm btn-outline-secondary">Mark as read</button>
+                    <button type="submit" class="nt-btn">Mark as read</button>
                 </form>
             }
         </div>
@@ -30,7 +34,6 @@
 </div>
 
 <script>
-    // Amshaa: convert UTC to device time (yyyy-MM-dd h:mm AM/PM)
     document.querySelectorAll('.js-local-time').forEach(function (el) {
         var d = new Date(el.dataset.utc);
         if (isNaN(d.getTime())) return;

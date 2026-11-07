@@ -1,47 +1,100 @@
 ﻿@model TrendPredictionWeb.Models.ViewModels.TrendDetailsViewModel
+@using TrendPredictionWeb.Services
 
 @{
     var t = Model.Trend;
     var predictionText = ViewData["PredictionText"] as string;
     var confidenceValue = ViewData["ConfidenceValue"] as double?;
 
-    string confidenceText = confidenceValue.HasValue
-        ? (confidenceValue.Value * 100).ToString("0.0") + "%"
-        : "-";
+    double? strengthValue = t.TrendScore.HasValue ? (double?)Convert.ToDouble(t.TrendScore.Value) : null;
+    double? growthValue = t.GrowthRate.HasValue ? (double?)Convert.ToDouble(t.GrowthRate.Value) : null;
+
+    var strengthPts = TrendLook.Points(strengthValue);
+    var strengthWord = TrendLook.StrengthWord(strengthValue);
+    var confPts = TrendLook.Points(confidenceValue);
+    var confWord = TrendLook.ConfidenceWord(confidenceValue);
+
+    var changeKind = TrendLook.ChangeKind(growthValue);
+    var changeWord = TrendLook.ChangeWord(growthValue);
+    var changeColor = TrendLook.ChangeColor(growthValue);
+    var changeText = TrendLook.ChangeText(growthValue);
+    var changeTint = changeKind == "up" ? "#f0fdf4" : changeKind == "down" ? "#fef2f2" : "#f8fafc";
+
+    var predKind = TrendLook.PredKind(predictionText);
+    var predLabel = predictionText == null ? "-" : TrendLook.PredLabel(predictionText);
+    var predColor = TrendLook.PredColor(predictionText);
+    var predTint = predKind == "up" ? "#f0fdf4" : predKind == "down" ? "#fef2f2" : "#f8fafc";
 }
 
 <div class="row g-3 mb-4">
     <div class="col-6 col-lg-3">
-        <div class="card border-0 shadow-sm h-100">
+        <div class="card border-0 shadow-sm h-100" style="background:#eff6ff;border-radius:16px;">
             <div class="card-body">
-                <div class="text-muted small">Trend Score</div>
-                <div class="fw-bold fs-3">@(t.TrendScore?.ToString("0.00") ?? "-")</div>
+                <div class="d-flex align-items-center gap-2 text-muted small mb-2">
+                    <span style="color:#2563eb;display:inline-flex;">@TrendLook.Svg("bars", 26)</span>
+                    Trend Strength
+                    <button type="button" class="btn btn-link btn-sm p-0 align-baseline"
+                            data-bs-toggle="popover" data-bs-trigger="click" data-bs-html="true"
+                            data-bs-container="body" data-bs-placement="top" data-bs-title="Trend Strength"
+                            data-bs-content="A score from 0 to 100 showing how strong the trend is.<br><br><b>Low:</b> under 35<br><b>Moderate:</b> 35 to 44<br><b>High:</b> 45 and above"
+                            aria-label="What is Trend Strength?">&#9432;</button>
+                </div>
+                <div class="fw-bold fs-3">@(strengthPts?.ToString() ?? "-") <span>/ 100</span></div>
+                <span class="d-inline-block fw-bold mt-1" style="@TrendLook.PillStyle(strengthWord)border-radius:999px;padding:2px 14px;font-size:14px;">@strengthWord</span>
             </div>
         </div>
     </div>
+
     <div class="col-6 col-lg-3">
-        <div class="card border-0 shadow-sm h-100">
+        <div class="card border-0 shadow-sm h-100" style="background:#eef2ff;border-radius:16px;">
             <div class="card-body">
-                <div class="text-muted small">Confidence</div>
-                <div class="fw-bold fs-3">@confidenceText</div>
-                <div class="text-muted small">Model certainty in its prediction, not a growth rate.</div>
+                <div class="d-flex align-items-center gap-2 text-muted small mb-2">
+                    <span style="color:#4f46e5;display:inline-flex;">@TrendLook.Svg("shield", 26)</span>
+                    Confidence
+                    <button type="button" class="btn btn-link btn-sm p-0 align-baseline"
+                            data-bs-toggle="popover" data-bs-trigger="click" data-bs-html="true"
+                            data-bs-container="body" data-bs-placement="top" data-bs-title="Confidence"
+                            data-bs-content="How certain the model is about its prediction.<br><br><b>Low:</b> under 50<br><b>Moderate:</b> 50 to 64<br><b>High:</b> 65 and above"
+                            aria-label="What is Confidence?">&#9432;</button>
+                </div>
+                <div class="fw-bold fs-3">@(confPts?.ToString() ?? "-") <span>/ 100</span></div>
+                <span class="d-inline-block fw-bold mt-1" style="@TrendLook.PillStyle(confWord)border-radius:999px;padding:2px 14px;font-size:14px;">@confWord</span>
             </div>
         </div>
     </div>
+
     <div class="col-6 col-lg-3">
-        <div class="card border-0 shadow-sm h-100">
+        <div class="card border-0 shadow-sm h-100" style="background:@changeTint;border-radius:16px;">
             <div class="card-body">
-                <div class="text-muted small">Growth</div>
-                <div class="fw-bold fs-3">@(t.GrowthRate?.ToString("+0.0;-0.0;0.0") ?? "-")%</div>
-                <div class="text-muted small">Change in interest over the analyzed period.</div>
+                <div class="d-flex align-items-center gap-2 text-muted small mb-2">
+                    <span style="color:@changeColor;display:inline-flex;">@TrendLook.Svg(changeKind == "up" ? "arrow-up" : changeKind == "down" ? "arrow-down" : "flat", 26)</span>
+                    Interest Change
+                    <button type="button" class="btn btn-link btn-sm p-0 align-baseline"
+                            data-bs-toggle="popover" data-bs-trigger="click" data-bs-html="true"
+                            data-bs-container="body" data-bs-placement="top" data-bs-title="Interest Change"
+                            data-bs-content="How interest changed over the period we analyzed, from the first reading to the latest one.<br><br><b>Increase:</b> more than +1%<br><b>Decrease:</b> less than -1%<br><b>Stable:</b> within 1%"
+                            aria-label="What is Interest Change?">&#9432;</button>
+                </div>
+                <div class="fw-bold fs-4" style="color:@changeColor;">@changeWord</div>
+                <div class="fw-semibold" style="color:@changeColor;">@changeText</div>
             </div>
         </div>
     </div>
+
     <div class="col-6 col-lg-3">
-        <div class="card border-0 shadow-sm h-100">
+        <div class="card border-0 shadow-sm h-100" style="background:@predTint;border-radius:16px;">
             <div class="card-body">
-                <div class="text-muted small">Prediction (next 7 days)</div>
-                <div class="fw-bold fs-3">@(predictionText ?? "-")</div>
+                <div class="d-flex align-items-center gap-2 text-muted small mb-2">
+                    <span style="color:@predColor;display:inline-flex;">@TrendLook.Svg(predKind, 26)</span>
+                    Predicted Trend
+                    <button type="button" class="btn btn-link btn-sm p-0 align-baseline"
+                            data-bs-toggle="popover" data-bs-trigger="click" data-bs-html="true"
+                            data-bs-container="body" data-bs-placement="top" data-bs-title="Predicted Trend"
+                            data-bs-content="Where the AI model expects interest to go over the next 7 days: Increasing, Stable, or Decreasing."
+                            aria-label="What is Predicted Trend?">&#9432;</button>
+                </div>
+                <div class="fw-bold fs-4" style="color:@predColor;">@predLabel</div>
+                <div class="text-muted small">(next 7 days)</div>
             </div>
         </div>
     </div>

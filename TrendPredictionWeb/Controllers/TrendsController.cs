@@ -23,8 +23,6 @@ public class TrendsController : Controller
         _registrar = registrar;
     }
 
-    // رزان تحفظ RecordedAt بالتوقيت المحلي. نحوله إلى UTC
-    // عشان المتصفح يعرضه بتوقيت جهاز المستخدمة الصحيح.
     private static DateTime ToUtc(DateTime local) =>
         DateTime.SpecifyKind(local, DateTimeKind.Local).ToUniversalTime();
 
@@ -33,7 +31,6 @@ public class TrendsController : Controller
         int? categoryId, string? keyword, string? prediction, string? sort,
         CancellationToken ct)
     {
-        // نشيل المسافات الزايدة (مثل اللي تجي من الاقتراح التلقائي)
         keyword = string.IsNullOrWhiteSpace(keyword) ? null : keyword.Trim();
 
         var categories = await _db.Categories
@@ -51,7 +48,6 @@ public class TrendsController : Controller
 
         ViewBag.Sort = string.IsNullOrWhiteSpace(sort) ? "newest" : sort;
 
-        // 1) نجيب ترندات كل الفئات من رزان (دايمًا)
         var all = new List<TrendDto>();
         foreach (var c in categories)
         {
@@ -66,7 +62,6 @@ public class TrendsController : Controller
 
         if (!model.ServiceUnavailable)
         {
-            // 2) فلتر البحث وفلتر التوقع (يشمل كل الفئات)
             if (keyword != null)
             {
                 all = all.Where(t => t.Name != null &&
@@ -81,19 +76,16 @@ public class TrendsController : Controller
                     .ToList();
             }
 
-            // 3) أعداد الترندات (لو احتجناها بالواجهة)
             ViewBag.CategoryCounts = all
                 .GroupBy(t => t.CategoryId)
                 .ToDictionary(g => g.Key, g => g.Count());
             ViewBag.TotalCount = all.Count;
 
-            // 4) فلتر الفئة المختارة
             if (categoryId is int selected)
             {
                 all = all.Where(t => t.CategoryId == selected).ToList();
             }
 
-            // 5) آخر تحديث لكل ترند (من TrendHistory) محوّل إلى UTC
             var ids = all.Select(t => t.TrendId).ToList();
             var rawLast = await _db.TrendHistories
                 .AsNoTracking()
@@ -105,7 +97,6 @@ public class TrendsController : Controller
             var lastUpdated = rawLast.ToDictionary(x => x.Key, x => (DateTime?)ToUtc(x.Last));
             ViewBag.LastUpdated = lastUpdated;
 
-            // 6) أي ترندات من هذي حافظتها المستخدمة الحالية (للنجمة)
             var bookmarkedIds = new HashSet<int>();
             if (int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId))
             {
@@ -118,7 +109,6 @@ public class TrendsController : Controller
             }
             ViewBag.BookmarkedIds = bookmarkedIds;
 
-            // 7) الترتيب
             DateTime? Last(TrendDto t) =>
                 lastUpdated.TryGetValue(t.TrendId, out var d) ? d : null;
 
@@ -135,8 +125,6 @@ public class TrendsController : Controller
         return View(model);
     }
 
-    // إضافة كلمة جديدة من صفحة الترندات (بحث غير موجود)
-    // categoryId فاضي = اكتشاف الفئة تلقائياً
     [HttpPost]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Track(string? keyword, int? categoryId, CancellationToken ct)
@@ -155,7 +143,6 @@ public class TrendsController : Controller
         });
     }
 
-    // تستخدمها اللوحة الجانبية في Trends لجلب الخصائص (SHAP) في الخلفية
     [HttpGet]
     public async Task<IActionResult> Shap(int id, CancellationToken ct)
     {
@@ -169,13 +156,11 @@ public class TrendsController : Controller
 
         var prediction = await _api.GetPredictionAsync(trend.CategoryId, trend.Name, ct);
 
-        // لو رزان واقفة أو ما فيه توقع تفصيلي
         if (prediction is not { Status: "Predicted" })
         {
             return Json(new { available = false, items = Array.Empty<object>() });
         }
 
-        // القيمة الحالية لكل خاصية كنص (نفس الصيغة اللي في صفحة التفاصيل)
         var ft = prediction.Features;
 
         string ValueOf(string key) => ft == null ? "-" : key switch
@@ -190,7 +175,6 @@ public class TrendsController : Controller
             _ => "-"
         };
 
-        // أهم 7 خصائص حسب قوة التأثير (بغض النظر عن الإشارة)
         var items = prediction.Explanation
             .Where(x => x.ShapValue != null)
             .OrderByDescending(x => Math.Abs(x.ShapValue!.Value))
@@ -204,7 +188,6 @@ public class TrendsController : Controller
     [HttpGet]
     public async Task<IActionResult> Details(int id, CancellationToken ct)
     {
-        // 1) الترند من القاعدة
         var trend = await _db.Trends
             .AsNoTracking()
             .Include(t => t.Category)
@@ -212,10 +195,8 @@ public class TrendsController : Controller
 
         if (trend == null) return NotFound();
 
-        // 2) التوقع والخصائص وSHAP من رزان
         var prediction = await _api.GetPredictionAsync(trend.CategoryId, trend.Name, ct);
 
-        // 3) الأدلة والتاريخ من القاعدة
         var evidence = await _db.TrendEvidences
             .AsNoTracking()
             .Include(e => e.DataSource)
@@ -230,11 +211,9 @@ public class TrendsController : Controller
             .Take(30)
             .ToListAsync(ct);
 
-        // 4) نحول أوقات التاريخ إلى UTC (الصفحة تعاملها كـ UTC وتعرضها بتوقيت الجهاز)
         foreach (var h in history)
             h.RecordedAt = ToUtc(h.RecordedAt);
 
-        // 5) هل المستخدمة الحالية حافظة هذا الترند؟
         var isBookmarked = false;
         if (int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId))
         {
@@ -242,6 +221,22 @@ public class TrendsController : Controller
                 .AnyAsync(b => b.UserId == userId && b.TrendId == id, ct);
         }
         ViewBag.IsBookmarked = isBookmarked;
+
+        var sentimentRows = await _db.TrendEvidences
+            .AsNoTracking()
+            .Where(e => e.TrendId == id
+                        && e.ProcessedData != null
+                        && e.ProcessedData.Sentiment != null)
+            .GroupBy(e => e.ProcessedData!.Sentiment!.ToLower())
+            .Select(g => new { Label = g.Key, Count = g.Count() })
+            .ToListAsync(ct);
+
+        int CountOf(string label) =>
+            sentimentRows.Where(x => x.Label == label).Sum(x => x.Count);
+
+        ViewBag.SentPositive = CountOf("positive");
+        ViewBag.SentNeutral = CountOf("neutral");
+        ViewBag.SentNegative = CountOf("negative");
 
         var model = new TrendDetailsViewModel
         {

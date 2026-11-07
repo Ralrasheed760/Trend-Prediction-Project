@@ -18,7 +18,6 @@ public class AssistantController : Controller
         _api = api;
     }
 
-    // الصفحة ترسل السؤال هنا، ونرد بـ JSON (من غير ما تتحدث الصفحة كلها)
     [HttpPost, ValidateAntiForgeryToken]
     public async Task<IActionResult> Ask(int trendId, string? question, CancellationToken ct)
     {
@@ -30,7 +29,6 @@ public class AssistantController : Controller
         if (question.Length > 500)
             return Json(new { status = "Error", answer = (string?)null, message = "Your question is too long (500 characters max)." });
 
-        // نجيب الفئة والاسم من القاعدة (ما نثق بما يرسله المتصفح)
         var trend = await _db.Trends
             .AsNoTracking()
             .Where(t => t.TrendId == trendId)
@@ -42,7 +40,6 @@ public class AssistantController : Controller
 
         var result = await _api.AskAsync(trend.CategoryId, trend.Name, question, ct);
 
-        // الخدمة واقفة
         if (result?.Chat == null)
             return Json(new
             {
@@ -51,7 +48,6 @@ public class AssistantController : Controller
                 message = "The assistant is not available right now. Please try again later."
             });
 
-        // Gemini ما رد بنجاح
         if (result.Chat.Status != "Success" || string.IsNullOrWhiteSpace(result.Chat.Answer))
             return Json(new
             {

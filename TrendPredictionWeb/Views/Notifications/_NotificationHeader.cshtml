@@ -1,13 +1,115 @@
 ﻿@model TrendPredictionWeb.Models.ViewModels.NotificationListViewModel
 
-<div class="d-flex justify-content-between align-items-center mb-3">
-    <h3 class="mb-0">Notifications</h3>
-    <div class="d-flex gap-2">
-        <a asp-action="Index" asp-route-unreadOnly="@(!Model.UnreadOnly)" class="btn btn-sm btn-outline-secondary">
+<style>
+    .nt-btn {
+        background: #fff;
+        color: #2b1f8a;
+        border: 1.5px solid #c7cbf0;
+        border-radius: 999px;
+        padding: .35rem 1rem;
+        font-weight: 600;
+        font-size: .9rem;
+        text-decoration: none;
+        white-space: nowrap;
+    }
+
+        .nt-btn:hover {
+            background: #eef0ff;
+            color: #2b1f8a;
+        }
+
+    .nt-btn-main {
+        border: 0;
+        border-radius: 999px;
+        padding: .4rem 1.1rem;
+        font-weight: 600;
+        font-size: .9rem;
+        color: #fff;
+        white-space: nowrap;
+    }
+
+    .nt-item {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        flex-wrap: wrap;
+        background: #fff;
+        border: 1px solid #e5e7f5;
+        border-radius: 16px;
+        padding: 14px 18px;
+        margin-bottom: 10px;
+        box-shadow: 0 1px 4px rgba(15, 23, 60, .05);
+    }
+
+    .nt-unread {
+        background: #eef0ff;
+        border-color: #c7cbf0;
+    }
+
+    .nt-dot {
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        background: #2b1f8a;
+        flex: none;
+    }
+
+    .nt-read-dot {
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        background: #d1d5db;
+        flex: none;
+    }
+
+    .nt-body {
+        flex: 1 1 260px;
+        min-width: 0;
+    }
+
+    .nt-meta {
+        color: #6b7280;
+        font-size: .85rem;
+    }
+
+        .nt-meta a {
+            color: #2b1f8a;
+            font-weight: 600;
+            text-decoration: none;
+        }
+
+            .nt-meta a:hover {
+                text-decoration: underline;
+            }
+
+    .nt-empty {
+        background: #fff;
+        border: 1px dashed #c7cbf0;
+        border-radius: 16px;
+        padding: 28px 18px;
+        text-align: center;
+        color: #6b7280;
+    }
+
+    .pagination .page-link {
+        color: #2b1f8a;
+        border-radius: 999px;
+        margin: 0 2px;
+    }
+
+    .pagination .page-item.disabled .page-link {
+        color: #9ca3af;
+    }
+</style>
+
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-4 mb-4">
+    <h3 class="fw-bold mb-0" style="color:#2b1f8a;">Notifications</h3>
+    <div class="d-flex flex-wrap gap-2 align-items-center">
+        <a asp-action="Index" asp-route-unreadOnly="@(!Model.UnreadOnly)" class="nt-btn">
             @(Model.UnreadOnly ? "Show all" : "Show unread only")
         </a>
-        <form asp-action="MarkAllRead" method="post">
-            <button type="submit" class="btn btn-sm btn-outline-primary">Mark all as read</button>
+        <form asp-action="MarkAllRead" method="post" class="m-0">
+            <button type="submit" class="nt-btn-main app-gradient-bg">Mark all as read</button>
         </form>
     </div>
 </div>

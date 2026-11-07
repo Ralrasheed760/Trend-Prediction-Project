@@ -37,7 +37,6 @@ public class TrendRefreshService : BackgroundService
             {
                 try
                 {
-                    // المسار الأول: تحديث الكلمات النشطة
                     await RunCycleAsync(stoppingToken);
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
@@ -47,7 +46,6 @@ public class TrendRefreshService : BackgroundService
 
                 try
                 {
-                    // المسار الثاني: اكتشاف منتجات جديدة (Discovery)
                     await RunDiscoveryAsync(stoppingToken);
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
@@ -60,7 +58,6 @@ public class TrendRefreshService : BackgroundService
         }
         catch (OperationCanceledException)
         {
-            // الموقع يتوقف: نخرج بهدوء
         }
     }
 
@@ -96,7 +93,6 @@ public class TrendRefreshService : BackgroundService
         {
             ct.ThrowIfCancellationRequested();
 
-            // "موظف الاستقبال" يتولى التحديث ومنع التكرار والإشعارات
             var report = await _refresher.RefreshAsync(categoryId, name, ct);
 
             switch (report.Outcome)
@@ -124,7 +120,6 @@ public class TrendRefreshService : BackgroundService
             ok, partial, failed, skipped, notified);
     }
 
-    // المسار الثاني: نمر على كل التصنيفات ونطلب من رزان تكتشف وتحلل منتجات جديدة
     private async Task RunDiscoveryAsync(CancellationToken ct)
     {
         if (!_config.GetValue("Discovery:Enabled", true))
@@ -165,11 +160,12 @@ public class TrendRefreshService : BackgroundService
             DiscoveryAnalyzeDto? result;
             try
             {
-                result = await client.AnalyzeCategoryAsync(categoryId, userId, maxCandidates, maxProducts, ct);
+                result = await _refresher.RunExclusiveAsync(
+                    () => client.AnalyzeCategoryAsync(categoryId, userId, maxCandidates, maxProducts, ct),
+                    ct);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                // أي تصنيف يفشل ما يوقف الباقي
                 failedCategories++;
                 _logger.LogError(ex, "Discovery crashed for category {CategoryId}", categoryId);
                 continue;
@@ -207,7 +203,6 @@ public class TrendRefreshService : BackgroundService
                 categoryId, result.Status, result.TotalCandidates, result.QualifiedCandidates,
                 result.SelectedProducts, result.CompletedProducts, result.ExistingProducts, result.FailedProducts);
 
-            // نسجل المنتجات اللي فشلت (مع سببها) عشان نعرف وين المشكلة
             foreach (var p in result.Results.Where(p => p.Status is not ("Completed" or "Existing")))
             {
                 _logger.LogWarning("Discovery product {Keyword} in category {CategoryId} ended with status {Status}",

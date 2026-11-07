@@ -5,8 +5,10 @@ using Microsoft.AspNetCore.Identity;
 using AppUser = TrendPredictionWeb.Models.User;
 using TrendPredictionWeb.Services;
 using Microsoft.AspNetCore.HttpOverrides;
-using Microsoft.AspNetCore.Localization; // جديد: لضبط ثقافة الموقع
-using System.Globalization;              // جديد: لضبط ثقافة الموقع
+using Microsoft.AspNetCore.Localization;
+using System.Globalization;
+
+// [Amshaa] Added: QuestPDF community license, required for PDF reports
 QuestPDF.Settings.License = QuestPDF.Infrastructure.LicenseType.Community;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -36,6 +38,8 @@ builder.Services.AddHttpClient<KeywordValidationClient>(client =>
     client.Timeout = TimeSpan.FromSeconds(
         builder.Configuration.GetValue("KeywordValidation:TimeoutSeconds", 30));
 });
+
+// [Amshaa] Added: HTTP client for the FastAPI AI service
 builder.Services.AddHttpClient<FastApiClient>(client =>
 {
     client.BaseAddress = new Uri(builder.Configuration["FastApi:BaseUrl"]!);
@@ -43,7 +47,7 @@ builder.Services.AddHttpClient<FastApiClient>(client =>
         builder.Configuration.GetValue("FastApi:TimeoutSeconds", 120));
 });
 
-// جديد: عميل Discovery، نفس عنوان رزان لكن مهلة أطول (الطلب يأخذ دقايق)
+// [Amshaa] Added: Discovery client, same FastAPI address but a longer timeout
 builder.Services.AddHttpClient<DiscoveryClient>(client =>
 {
     client.BaseAddress = new Uri(builder.Configuration["FastApi:BaseUrl"]!);
@@ -51,16 +55,20 @@ builder.Services.AddHttpClient<DiscoveryClient>(client =>
         builder.Configuration.GetValue("Discovery:TimeoutMinutes", 15));
 });
 
-builder.Services.AddScoped<TrendChangeNotifier>(); // جديد: خدمة إشعارات تغيّر التوقع
+// [Amshaa] Added: creates notifications when a trend prediction changes
+builder.Services.AddScoped<TrendChangeNotifier>();
 
-// جديد: خدمة إضافة كلمة جديدة من صفحة البحث (فحص + تحقق شدو + حفظ)
+// [Amshaa] Added: adds a new keyword from the Trends search (validation + save)
 builder.Services.AddScoped<KeywordRegistrar>();
 
-// جديد: موظف الاستقبال الوحيد لتحديث الكلمات (نسخة وحدة تمنع تكرار تحليل نفس الكلمة)
+// [Amshaa] Added: single shared instance that refreshes keywords one at a time
 builder.Services.AddSingleton<KeywordRefresher>();
 
-builder.Services.AddHostedService<TrendRefreshService>();  // الدورة اليومية (تحديث + Discovery)
-builder.Services.AddHostedService<NewKeywordWorker>();     // جديد: تحليل الكلمات الجديدة فوراً
+// [Amshaa] Added: daily refresh cycle (update + Discovery)
+builder.Services.AddHostedService<TrendRefreshService>();
+
+// [Amshaa] Added: analyzes new keywords right away
+builder.Services.AddHostedService<NewKeywordWorker>();
 
 var app = builder.Build();
 
@@ -82,7 +90,7 @@ if (!app.Environment.IsDevelopment())
 app.UseHttpsRedirection();
 app.UseRouting();
 
-// جديد: ثقافة ثابتة en-US عشان التواريخ تطلع ميلادية (مو هجرية) والأرقام ثابتة
+// [Amshaa] Added: fixed en-US culture so dates use the Gregorian calendar and numbers stay consistent
 var supportedCultures = new[] { new CultureInfo("en-US") };
 app.UseRequestLocalization(new RequestLocalizationOptions
 {

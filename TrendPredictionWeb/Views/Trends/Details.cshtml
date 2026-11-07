@@ -16,17 +16,109 @@
 }
 
 <style>
-    .td-ask-btn { display: inline-flex; align-items: center; gap: 6px; background: #3b3fa8; color: #fff; border: none; border-radius: 999px; padding: 8px 18px; font-weight: 700; text-decoration: none; box-shadow: 0 4px 12px rgba(59, 63, 168, 0.25); transition: background .15s; }
-    .td-ask-btn:hover { background: #2f328a; color: #fff; }
-    .td-ai-badge { display: inline-block; background: linear-gradient(90deg, #4f46e5, #9333ea); color: #fff; border-radius: 6px; padding: 2px 8px; font-size: .7rem; font-weight: 700; vertical-align: middle; margin-left: 8px; }
-    #assistantCard { scroll-margin-top: 90px; }
+    .td-back {
+        color: #2b1f8a;
+        font-weight: 600;
+        text-decoration: none;
+    }
 
-    .td-file-icon { display: inline-block; min-width: 38px; text-align: center; border-radius: 5px; color: #fff; font-size: .65rem; font-weight: 800; padding: 3px 0; margin-right: 10px; }
-    .td-pdf { background: #dc2626; }
-    .td-csv { background: #16a34a; }
+        .td-back:hover {
+            color: #1f1670;
+            text-decoration: underline;
+        }
+
+    .td-ask-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        background: #2b1f8a;
+        color: #fff;
+        border: none;
+        border-radius: 999px;
+        padding: 8px 18px;
+        font-weight: 700;
+        text-decoration: none;
+        box-shadow: 0 4px 12px rgba(43, 31, 138, 0.25);
+        transition: background .15s;
+    }
+
+        .td-ask-btn:hover {
+            background: #1f1670;
+            color: #fff;
+        }
+
+    .td-ai-badge {
+        display: inline-block;
+        background: linear-gradient(90deg, #4f46e5, #9333ea);
+        color: #fff;
+        border-radius: 6px;
+        padding: 2px 8px;
+        font-size: .7rem;
+        font-weight: 700;
+        vertical-align: middle;
+        margin-left: 8px;
+    }
+
+    #assistantCard {
+        scroll-margin-top: 90px;
+    }
+
+    .td-file-icon {
+        display: inline-block;
+        min-width: 38px;
+        text-align: center;
+        border-radius: 5px;
+        color: #fff;
+        font-size: .65rem;
+        font-weight: 800;
+        padding: 3px 0;
+        margin-right: 10px;
+    }
+
+    .td-pdf {
+        background: #dc2626;
+    }
+
+    .td-csv {
+        background: #16a34a;
+    }
+
+    .td-tabs {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        border: 0;
+        margin-bottom: 16px;
+    }
+
+        .td-tabs .nav-link {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            flex: 1 1 0;
+            min-width: 150px;
+            background: #fff;
+            border: 1px solid #e2e8f0;
+            border-radius: 999px;
+            color: #1e293b;
+            font-weight: 600;
+            padding: 10px 16px;
+            box-shadow: 0 1px 3px rgba(15, 23, 60, .06);
+        }
+
+            .td-tabs .nav-link:hover {
+                background: #f3f4f8;
+            }
+
+            .td-tabs .nav-link.active {
+                background: #2b1f8a;
+                border-color: #2b1f8a;
+                color: #fff;
+            }
 </style>
 
-<a asp-action="Index" class="text-decoration-none">&larr; Back to Trends</a>
+<a asp-action="Index" class="td-back">&larr; Back to Trends</a>
 
 @if (TempData["Message"] is string flash)
 {
@@ -49,10 +141,54 @@
 
 <partial name="_DetailsNumbers" model="Model" />
 <partial name="_DetailsUnderstanding" model="Model" />
+
+<ul class="nav td-tabs" id="detailsTabs" role="tablist">
+    <li class="nav-item flex-fill" role="presentation">
+        <button class="nav-link active w-100" id="tabHistory" data-bs-toggle="tab" data-bs-target="#paneHistory"
+                type="button" role="tab" aria-controls="paneHistory" aria-selected="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 17 9 11 13 15 21 7" /><polyline points="15 7 21 7 21 13" /></svg>
+            Historical Trend
+        </button>
+    </li>
+    <li class="nav-item flex-fill" role="presentation">
+        <button class="nav-link w-100" id="tabFactors" data-bs-toggle="tab" data-bs-target="#paneFactors"
+                type="button" role="tab" aria-controls="paneFactors" aria-selected="false">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 2 7 12 12 22 7 12 2" /><polyline points="2 17 12 22 22 17" /><polyline points="2 12 12 17 22 12" /></svg>
+            Key Factors
+        </button>
+    </li>
+    <li class="nav-item flex-fill" role="presentation">
+        <button class="nav-link w-100" id="tabPulse" data-bs-toggle="tab" data-bs-target="#panePulse"
+                type="button" role="tab" aria-controls="panePulse" aria-selected="false">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.4 8.4 0 0 1-9 8.4 8.5 8.5 0 0 1-3.8-.9L3 21l2-5.2A8.4 8.4 0 1 1 21 11.5z" /></svg>
+            People's Pulse
+        </button>
+    </li>
+    <li class="nav-item flex-fill" role="presentation">
+        <button class="nav-link w-100" id="tabSources" data-bs-toggle="tab" data-bs-target="#paneSources"
+                type="button" role="tab" aria-controls="paneSources" aria-selected="false">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7" /><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7" /></svg>
+            Sources
+        </button>
+    </li>
+</ul>
+
+<div class="tab-content">
+    <div class="tab-pane fade show active" id="paneHistory" role="tabpanel" aria-labelledby="tabHistory">
+        <partial name="_DetailsHistory" model="Model" />
+    </div>
+    <div class="tab-pane fade" id="paneFactors" role="tabpanel" aria-labelledby="tabFactors">
+        <partial name="_DetailsFeatures" model="Model" />
+    </div>
+    <div class="tab-pane fade" id="panePulse" role="tabpanel" aria-labelledby="tabPulse">
+        <partial name="_DetailsSentiment" model="Model" />
+    </div>
+    <div class="tab-pane fade" id="paneSources" role="tabpanel" aria-labelledby="tabSources">
+        <partial name="_DetailsEvidence" model="Model" />
+    </div>
+</div>
+
 <partial name="_DetailsAssistant" model="Model" />
-<partial name="_DetailsHistory" model="Model" />
-<partial name="_DetailsFeatures" model="Model" />
-<partial name="_DetailsEvidence" model="Model" />
 
 @section Scripts {
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
@@ -167,12 +303,12 @@
             try { rows = JSON.parse(dataEl.textContent) || []; } catch (e) { rows = []; }
 
             var labels = {
-                score: 'Trend Score',
-                growth: 'Growth (%)',
-                confidence: 'Confidence (%)'
+                score: 'Trend Strength (out of 100)',
+                growth: 'Interest Change (%)',
+                confidence: 'Confidence (out of 100)'
             };
 
-            var names = { score: 'Trend Score', growth: 'Growth', confidence: 'Confidence' };
+            var names = { score: 'Trend strength', growth: 'Interest change', confidence: 'Confidence' };
 
             var chart = null;
             var fmt = { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' };
@@ -184,20 +320,24 @@
                 if (v === null || v === undefined) return null;
                 v = Number(v);
                 if (isNaN(v)) return null;
-                return metric === 'confidence' ? v * 100 : v;
+                if (metric === 'growth') return v;
+                return (v > 1 ? v / 100 : v) * 100;
             }
 
             function fmtVal(metric, v) {
-                if (metric === 'score') return v.toFixed(2);
                 if (metric === 'growth') return (v > 0 ? '+' : '') + v.toFixed(1) + '%';
-                return v.toFixed(0) + '%';
+                return Math.round(v).toString();
             }
 
-            function meaning(metric, diff, last) {
-                var same = Math.abs(diff) < 0.005;
+            function isSame(metric, first, last) {
+                if (metric === 'growth') return Math.abs(last - first) < 0.05;
+                return Math.round(last) === Math.round(first);
+            }
+
+            function meaning(metric, diff, last, same) {
                 if (metric === 'score') {
-                    return same ? 'The strength of this trend is steady.'
-                        : diff > 0 ? 'The trend is getting stronger.' : 'The trend is getting weaker.';
+                    return same ? 'Overall, the strength of this trend stayed steady.'
+                        : diff > 0 ? 'Overall, the trend became stronger during the period.' : 'Overall, the trend became weaker during the period.';
                 }
                 if (metric === 'growth') {
                     return last < 0 ? 'Interest in this keyword is lower than when we started tracking it.'
@@ -205,22 +345,27 @@
                         : 'Interest in this keyword has not changed.';
                 }
                 return same ? 'The model is as sure as before.'
-                    : diff > 0 ? 'The model is more sure about its prediction.' : 'The model is less sure about its prediction.';
+                    : diff > 0 ? 'The model became more sure about its prediction.' : 'The model became less sure about its prediction.';
+            }
+
+            function check(text) {
+                return '<div class="d-flex gap-2 mb-2"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#16a34a" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none;margin-top:2px;"><polyline points="5 13 9 17 19 7"/></svg><span>' + text + '</span></div>';
             }
 
             function explain(metric, points) {
                 if (!explainBox) return;
                 var first = points[0], last = points[points.length - 1];
                 var diff = last.y - first.y;
-                var same = Math.abs(diff) < 0.005;
-                var when = new Date(first.x).toLocaleString('en-US', fmt) + ' and ' + new Date(last.x).toLocaleString('en-US', fmt);
+                var same = isSame(metric, first.y, last.y);
                 var change = same
-                    ? ' stayed about the same (' + fmtVal(metric, last.y) + ')'
-                    : (diff > 0 ? ' went up' : ' went down') + ' from ' + fmtVal(metric, first.y) + ' to ' + fmtVal(metric, last.y);
+                    ? names[metric] + ' stayed about the same (' + fmtVal(metric, last.y) + ').'
+                    : names[metric] + (diff > 0 ? ' increased' : ' decreased') + ' from ' + fmtVal(metric, first.y) + ' to ' + fmtVal(metric, last.y) + '.';
                 explainBox.innerHTML =
-                    '<div><strong>What happened:</strong> ' + names[metric] + change + ' between ' + when + '.</div>' +
-                    '<div><strong>What it means:</strong> ' + meaning(metric, diff, last.y) + '</div>' +
-                    '<div class="text-muted mt-1"><strong>Why?</strong> See &ldquo;What influenced this prediction?&rdquo; below, or <a href="#assistantCard">ask the Assistant</a>.</div>';
+                    '<div class="fw-bold mb-3 d-flex align-items-center gap-2">' +
+                    '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#f59e0b" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.8.8 1 1.5 1 2.5h6c0-1 .2-1.7 1-2.5A6 6 0 0 0 12 3z"/></svg>' +
+                    'Key Takeaway</div>' +
+                    check(change) +
+                    check(meaning(metric, diff, last.y, same));
                 explainBox.classList.remove('d-none');
             }
 
@@ -269,6 +414,9 @@
                                 callbacks: {
                                     title: function (items) {
                                         return new Date(items[0].parsed.x).toLocaleString('en-US', fmt);
+                                    },
+                                    label: function (item) {
+                                        return fmtVal(metric, item.parsed.y);
                                     }
                                 }
                             }
@@ -281,7 +429,7 @@
                                     maxTicksLimit: 6,
                                     maxRotation: 0,
                                     callback: function (v) {
-                                        return new Date(v).toLocaleString('en-US', fmt);
+                                        return new Date(v).toLocaleString('en-US', { month: 'short', day: 'numeric' });
                                     }
                                 }
                             },
@@ -327,6 +475,10 @@
                     var p = bootstrap.Popover.getInstance(el);
                     if (p) p.hide();
                 });
+            });
+
+            document.addEventListener('shown.bs.tab', function () {
+                window.dispatchEvent(new Event('resize'));
             });
         });
     </script>

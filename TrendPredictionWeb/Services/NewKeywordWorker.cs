@@ -3,7 +3,6 @@ using TrendPredictionWeb.Models;
 
 namespace TrendPredictionWeb.Services;
 
-// يلتقط الكلمات الجديدة (نشطة وبدون ترند) ويحللها فوراً بدون انتظار دورة الـ 24 ساعة
 public class NewKeywordWorker : BackgroundService
 {
     private readonly IServiceScopeFactory _scopeFactory;
@@ -11,7 +10,6 @@ public class NewKeywordWorker : BackgroundService
     private readonly IConfiguration _config;
     private readonly ILogger<NewKeywordWorker> _logger;
 
-    // نتذكر محاولات كل كلمة عشان ما نكرر الفاشلة بلا حدود
     private sealed class Attempt
     {
         public int Count;
@@ -44,7 +42,6 @@ public class NewKeywordWorker : BackgroundService
 
         try
         {
-            // مهلة قصيرة عند التشغيل عشان الموقع يكمل إقلاعه
             await Task.Delay(TimeSpan.FromSeconds(15), stoppingToken);
 
             while (!stoppingToken.IsCancellationRequested)
@@ -63,7 +60,6 @@ public class NewKeywordWorker : BackgroundService
         }
         catch (OperationCanceledException)
         {
-            // الموقع يتوقف: نخرج بهدوء
         }
     }
 
@@ -79,7 +75,6 @@ public class NewKeywordWorker : BackgroundService
         {
             var db = scope.ServiceProvider.GetRequiredService<TrendPredictionDbContext>();
 
-            // كلمات نشطة ما لها ترند في التصنيف نفسه
             var rows = await db.Keywords
                 .AsNoTracking()
                 .Where(k => k.Status == "Active" &&
@@ -106,11 +101,9 @@ public class NewKeywordWorker : BackgroundService
 
             if (_attempts.TryGetValue(key, out var attempt))
             {
-                // وصلت الحد الأقصى: ما نحاول إلا بعد إعادة تشغيل الموقع
                 if (attempt.Count >= maxAttempts)
                     continue;
 
-                // لسا ما مرّ وقت كفاية على المحاولة السابقة
                 if (DateTime.UtcNow - attempt.LastUtc < retryAfter)
                     continue;
             }
@@ -119,7 +112,7 @@ public class NewKeywordWorker : BackgroundService
             _logger.LogInformation("New keyword detected: {Keyword} (category {CategoryId}). Analyzing now.",
                 name, categoryId);
 
-            var report = await _refresher.RefreshAsync(categoryId, name, ct);
+            var report = await _refresher.RefreshAsync(categoryId, name, ct, onlyIfNoTrend: true);
 
             switch (report.Outcome)
             {
@@ -145,7 +138,6 @@ public class NewKeywordWorker : BackgroundService
                     break;
 
                 case RefreshOutcome.Skipped:
-                    // كلمة ثانية شغالة عليها: نتركها، ولا نحسبها محاولة
                     break;
             }
         }

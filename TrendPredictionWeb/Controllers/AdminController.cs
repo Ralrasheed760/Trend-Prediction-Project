@@ -102,6 +102,10 @@ public class AdminController : Controller
             _db.Notifications.RemoveRange(await _db.Notifications.Where(n => n.UserId == id).ToListAsync());
             _db.Reports.RemoveRange(await _db.Reports.Where(r => r.UserId == id).ToListAsync());
 
+            // [Amshaa] Added: also delete the user's period reports (daily/weekly/monthly/yearly),
+            // otherwise the user cannot be deleted once they have generated one.
+            await _db.PeriodReports.Where(r => r.UserId == id).ExecuteDeleteAsync();
+
             foreach (var k in await _db.Keywords.Where(k => k.CreatedByUserId == id).ToListAsync())
                 k.CreatedByUserId = null;
 

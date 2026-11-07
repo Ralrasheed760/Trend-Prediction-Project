@@ -1,0 +1,220 @@
+﻿@{
+    var categories = ViewBag.Categories as IEnumerable<TrendPredictionWeb.Models.Category>
+                     ?? Enumerable.Empty<TrendPredictionWeb.Models.Category>();
+}
+
+<style>
+    .tp-pill {
+        background: #fff;
+        border: 1px solid #ced4e0;
+        color: #1f2937;
+        border-radius: 12px;
+        padding: 10px 22px;
+        font-weight: 600;
+        min-width: 90px;
+        transition: background .15s, border-color .15s, color .15s;
+    }
+
+        .tp-pill:hover {
+            background: #f3f4f8;
+            border-color: #aeb4c8;
+            color: #1f2937;
+        }
+
+    .btn-check:checked + .tp-pill-all { background: #2b1f8a; border-color: #2b1f8a; color: #fff; }
+    .btn-check:checked + .tp-pill-inc { background: #1e7e5c; border-color: #1e7e5c; color: #fff; }
+    .btn-check:checked + .tp-pill-stb { background: #5c6470; border-color: #5c6470; color: #fff; }
+    .btn-check:checked + .tp-pill-dec { background: #c0392b; border-color: #c0392b; color: #fff; }
+
+    .btn-check:focus-visible + .tp-pill { outline: 2px solid #2b1f8a; outline-offset: 2px; }
+
+    .tp-strength-row { max-width: 640px; }
+
+    .tp-range {
+        -webkit-appearance: none;
+        appearance: none;
+        flex: 1 1 auto;
+        min-width: 0;
+        height: 26px;
+        background: transparent;
+        cursor: pointer;
+        --fill: 0%;
+    }
+
+        .tp-range::-webkit-slider-runnable-track {
+            height: 10px;
+            border-radius: 999px;
+            background: linear-gradient(to right, #3b2fc0 0, #3b2fc0 var(--fill), #e3e6f0 var(--fill), #e3e6f0 100%);
+        }
+
+        .tp-range::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            box-sizing: border-box;
+            width: 26px;
+            height: 26px;
+            margin-top: -8px;
+            border-radius: 50%;
+            background: #fff;
+            border: 4px solid #3b2fc0;
+            box-shadow: 0 1px 4px rgba(0, 0, 0, .25);
+        }
+
+        .tp-range::-moz-range-track {
+            height: 10px;
+            border-radius: 999px;
+            background: linear-gradient(to right, #3b2fc0 0, #3b2fc0 var(--fill), #e3e6f0 var(--fill), #e3e6f0 100%);
+        }
+
+        .tp-range::-moz-range-thumb {
+            box-sizing: border-box;
+            width: 26px;
+            height: 26px;
+            border-radius: 50%;
+            background: #fff;
+            border: 4px solid #3b2fc0;
+            box-shadow: 0 1px 4px rgba(0, 0, 0, .25);
+        }
+
+        .tp-range:focus-visible { outline: 2px solid #2b1f8a; outline-offset: 4px; border-radius: 999px; }
+
+    .tp-strength-num { font-size: 1.6rem; font-weight: 700; line-height: 1; }
+</style>
+
+<div class="card shadow-sm mb-4">
+    <div class="card-body">
+        <h5 class="card-title mb-3">Report options</h5>
+
+        <form id="reportForm" method="post" asp-controller="Reports" asp-action="Generate"
+              onsubmit="return tpSubmit(event)">
+
+            <div class="mb-3">
+                <label class="form-label fw-semibold d-block">Period</label>
+                <div class="d-flex flex-wrap gap-2">
+                    <input type="radio" class="btn-check" name="type" id="typeDaily" value="Daily" autocomplete="off">
+                    <label class="btn tp-pill tp-pill-all" for="typeDaily">Daily</label>
+
+                    <input type="radio" class="btn-check" name="type" id="typeWeekly" value="Weekly" autocomplete="off" checked>
+                    <label class="btn tp-pill tp-pill-all" for="typeWeekly">Weekly</label>
+
+                    <input type="radio" class="btn-check" name="type" id="typeMonthly" value="Monthly" autocomplete="off">
+                    <label class="btn tp-pill tp-pill-all" for="typeMonthly">Monthly</label>
+
+                    <input type="radio" class="btn-check" name="type" id="typeYearly" value="Yearly" autocomplete="off">
+                    <label class="btn tp-pill tp-pill-all" for="typeYearly">Yearly</label>
+                </div>
+                <div class="form-text">Daily = today, Weekly = last 7 days, Monthly = last 30 days, Yearly = last 365 days.</div>
+            </div>
+
+            <div class="mb-3">
+                <label class="form-label fw-semibold" for="categoryId">Category <span class="text-muted fw-normal">(optional)</span></label>
+                <select class="form-select" id="categoryId" name="categoryId">
+                    <option value="">All categories</option>
+                    @foreach (var c in categories)
+                    {
+                        <option value="@c.CategoryId">@c.Name</option>
+                    }
+                </select>
+            </div>
+
+            <div class="mb-3">
+                <label class="form-label fw-semibold d-block">Prediction <span class="text-muted fw-normal">(optional)</span></label>
+                <div class="d-flex flex-wrap gap-2">
+                    <input type="radio" class="btn-check" name="prediction" id="predAll" value="" autocomplete="off" checked>
+                    <label class="btn tp-pill tp-pill-all" for="predAll">All</label>
+
+                    <input type="radio" class="btn-check" name="prediction" id="predInc" value="Increasing" autocomplete="off">
+                    <label class="btn tp-pill tp-pill-inc" for="predInc">&#9650; Increasing</label>
+
+                    <input type="radio" class="btn-check" name="prediction" id="predStb" value="Stable" autocomplete="off">
+                    <label class="btn tp-pill tp-pill-stb" for="predStb">&ndash; Stable</label>
+
+                    <input type="radio" class="btn-check" name="prediction" id="predDec" value="Decreasing" autocomplete="off">
+                    <label class="btn tp-pill tp-pill-dec" for="predDec">&#9660; Decreasing</label>
+                </div>
+            </div>
+
+            <div class="mb-3">
+                <div class="d-flex align-items-center gap-1 mb-2">
+                    <label class="form-label fw-semibold mb-0" for="minStrength">
+                        Minimum Trend Strength <span class="text-muted fw-normal">(optional)</span>
+                    </label>
+                    <button type="button" class="btn btn-link btn-sm p-0"
+                            data-bs-toggle="popover" data-bs-trigger="click" data-bs-placement="top"
+                            data-bs-title="What is Minimum Trend Strength?"
+                            data-bs-content="A score from 0 to 100 showing how strong a trend is. Set a minimum to keep only the stronger trends. Leave it at 0 to include all."
+                            aria-label="What is Minimum Trend Strength?">
+                        &#9432;
+                    </button>
+                </div>
+                <div class="tp-strength-row d-flex align-items-center gap-3">
+                    <input type="range" class="tp-range" id="minStrength" name="minStrength"
+                           min="0" max="100" step="5" value="0">
+                    <div class="text-nowrap">
+                        <span class="tp-strength-num" id="minStrengthValue">0</span>
+                        <span class="text-muted">/ 100</span>
+                    </div>
+                </div>
+                <div class="form-text" id="minStrengthHelp">All trends are included.</div>
+            </div>
+
+            <div class="mb-4">
+                <label class="form-label fw-semibold d-block">File format</label>
+                <div class="d-flex flex-wrap gap-2">
+                    <input type="radio" class="btn-check" name="format" id="formatPdf" value="PDF" autocomplete="off" checked>
+                    <label class="btn tp-pill tp-pill-all" for="formatPdf">PDF</label>
+
+                    <input type="radio" class="btn-check" name="format" id="formatCsv" value="CSV" autocomplete="off">
+                    <label class="btn tp-pill tp-pill-all" for="formatCsv">CSV (Excel)</label>
+                </div>
+            </div>
+
+            <button type="submit" class="btn app-gradient-bg py-2 fw-semibold" style="min-width:220px;">Request report</button>
+        </form>
+    </div>
+</div>
+
+<script>
+    (function () {
+        var slider = document.getElementById('minStrength');
+        var num = document.getElementById('minStrengthValue');
+        var help = document.getElementById('minStrengthHelp');
+        if (!slider || !num || !help) return;
+
+        function sync() {
+            var v = parseInt(slider.value, 10) || 0;
+            slider.style.setProperty('--fill', v + '%');
+            help.textContent = v === 0
+                ? 'All trends are included.'
+                : 'Only trends with a strength of ' + v + ' or more.';
+        }
+
+        slider.addEventListener('input', function () {
+            num.textContent = slider.value;
+            sync();
+        });
+
+        new MutationObserver(function () {
+            var n = parseInt(num.textContent, 10);
+            if (!isNaN(n) && String(n) !== slider.value) slider.value = n;
+            sync();
+        }).observe(num, { childList: true, characterData: true, subtree: true });
+
+        sync();
+    })();
+
+    document.addEventListener('DOMContentLoaded', function () {
+        if (typeof bootstrap === 'undefined') return;
+        var triggers = document.querySelectorAll('#reportForm [data-bs-toggle="popover"]');
+        triggers.forEach(function (el) { new bootstrap.Popover(el); });
+
+        document.addEventListener('click', function (e) {
+            triggers.forEach(function (el) {
+                if (el.contains(e.target)) return;
+                var tip = document.querySelector('.popover');
+                if (tip && tip.contains(e.target)) return;
+                var inst = bootstrap.Popover.getInstance(el);
+                if (inst) inst.hide();
+            });
+        });
+    });
+</script>

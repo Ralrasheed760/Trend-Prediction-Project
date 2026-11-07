@@ -4,7 +4,6 @@ using TrendPredictionWeb.Models.FastApi;
 
 namespace TrendPredictionWeb.Services;
 
-// عميل خاص بـ Discovery: مهلته أطول من FastApiClient لأن الطلب يأخذ دقايق
 public class DiscoveryClient
 {
     private readonly HttpClient _http;
@@ -16,15 +15,12 @@ public class DiscoveryClient
         _logger = logger;
     }
 
-    // نطلب من رزان اكتشاف وتحليل منتجات تصنيف واحد
-    // ترجع null إذا فشل الاتصال أو رجع خطأ
     public async Task<DiscoveryAnalyzeDto?> AnalyzeCategoryAsync(
         int categoryId, int userId, int maxCandidates, int maxPipelineProducts,
         CancellationToken ct = default)
     {
         try
         {
-            // execute_pipeline=true ضروري، بدونه يكون مجرد معاينة ولا يحفظ شيء
             var url = $"/discovery/analyze?category_id={categoryId}" +
                       $"&execute_pipeline=true&user_id={userId}" +
                       $"&max_candidates={maxCandidates}" +
@@ -43,7 +39,6 @@ public class DiscoveryClient
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
-            // الموقع يتقفل: نوقف بدون ما نعتبره فشل
             throw;
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)

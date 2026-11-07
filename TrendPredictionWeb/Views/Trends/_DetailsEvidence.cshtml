@@ -3,29 +3,34 @@
 @{
     var t = Model.Trend;
 
-    string SourceSentence(string? name)
-    {
-        var n = (name ?? "").ToLowerInvariant();
-        if (n.Contains("google")) return "People are searching for it";
-        if (n.Contains("news")) return "Latest article fits your keyword";
-        if (n.Contains("youtube")) return "Latest video fits your keyword";
-        return "Latest item fits your keyword";
-    }
-
     var evidenceSources = Model.Evidence.Select(e => e.DataSource.SourceName).Distinct().Count();
     bool confirmed = string.Equals(t.ValidationStatus, "Validated", StringComparison.OrdinalIgnoreCase);
+
+    Microsoft.AspNetCore.Html.HtmlString SourceIcon(string? name)
+    {
+        var n = (name ?? "").ToLowerInvariant();
+        if (n.Contains("youtube"))
+            return new Microsoft.AspNetCore.Html.HtmlString("<svg width=\"22\" height=\"22\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><rect x=\"1\" y=\"5\" width=\"22\" height=\"14\" rx=\"4\" fill=\"#ef4444\"/><path d=\"M10 9l5 3-5 3z\" fill=\"#fff\"/></svg>");
+        if (n.Contains("news"))
+            return new Microsoft.AspNetCore.Html.HtmlString("<svg width=\"22\" height=\"22\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><rect x=\"3\" y=\"2\" width=\"18\" height=\"20\" rx=\"3\" fill=\"#3b82f6\"/><path d=\"M7 8h10M7 12h10M7 16h6\" stroke=\"#fff\" stroke-width=\"1.8\" stroke-linecap=\"round\"/></svg>");
+        if (n.Contains("google"))
+            return new Microsoft.AspNetCore.Html.HtmlString("<svg width=\"22\" height=\"22\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"10\" fill=\"#fff\" stroke=\"#e5e7eb\"/><text x=\"12\" y=\"17\" text-anchor=\"middle\" font-size=\"14\" font-weight=\"700\" fill=\"#4285f4\" font-family=\"Arial,sans-serif\">G</text></svg>");
+        return new Microsoft.AspNetCore.Html.HtmlString("<svg width=\"22\" height=\"22\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"10\" fill=\"#94a3b8\"/></svg>");
+    }
 }
 
 <div class="card border-0 shadow-sm mb-4">
     <div class="card-body">
-        <h5 class="mb-2">
-            Evidence
-            <button type="button" class="btn btn-link btn-sm p-0 ms-1 align-baseline"
+        <h5 class="fw-semibold mb-0 d-flex align-items-center gap-2">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#4f46e5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg>
+            Sources
+            <button type="button" class="btn btn-link btn-sm p-0 align-baseline"
                     data-bs-toggle="popover" data-bs-trigger="click" data-bs-html="true"
-                    data-bs-placement="top" data-bs-title="About the evidence"
-                    data-bs-content="Each card is a place where we found data about this keyword.<br><br><b>Match:</b> how closely the latest news or video from that source fits your keyword. Higher means a closer fit.<br><br><b>Checked:</b> the last time we looked at that source.<br><br><small>Google Trends measures search interest, so it has no match score.</small>"
-                    aria-label="What is Evidence?">&#9432;</button>
+                    data-bs-placement="top" data-bs-title="Sources"
+                    data-bs-content="Each row is a place where we found data about this keyword. Match shows how closely it fits."
+                    aria-label="What are Sources?">&#9432;</button>
         </h5>
+        <div class="text-muted small mb-3">What is this trend based on?</div>
 
         @if (!Model.Evidence.Any())
         {
@@ -33,60 +38,47 @@
         }
         else
         {
-            if (confirmed)
+            @foreach (var e in Model.Evidence)
             {
-                <p class="mb-1 fw-semibold text-success">&#10003; Confirmed by @evidenceSources @(evidenceSources == 1 ? "source" : "sources")</p>
-                <p class="text-muted small mb-3">Match shows how closely the latest news or video fits your keyword. It is not the strength of the trend.</p>
-            }
-            else
-            {
-                <p class="mb-3">
-                    <span class="fw-semibold text-secondary">Not confirmed yet</span>
-                    <span class="text-muted small ms-1">@evidenceSources @(evidenceSources == 1 ? "source" : "sources") so far. A trend is confirmed when 2 or more sources have data about it.</span>
-                </p>
-            }
-
-            <div class="row g-3">
-                @foreach (var e in Model.Evidence)
+                var isGoogle = string.Equals(e.DataSource.SourceName, "Google Trends", StringComparison.OrdinalIgnoreCase);
+                double? score = e.EvidenceScore.HasValue ? Convert.ToDouble(e.EvidenceScore.Value) : (double?)null;
+                double matchPct = 0;
+                if (score.HasValue)
                 {
-                    var isGoogle = string.Equals(e.DataSource.SourceName, "Google Trends", StringComparison.OrdinalIgnoreCase);
-                    double? score = e.EvidenceScore.HasValue ? Convert.ToDouble(e.EvidenceScore.Value) : (double?)null;
-                    double matchPct = 0;
-                    if (score.HasValue)
-                    {
-                        var v = score.Value > 1 ? score.Value / 100 : score.Value;
-                        matchPct = Math.Max(0, Math.Min(1, v)) * 100;
-                    }
-                    <div class="col-md-4">
-                        <div class="border rounded-3 p-3 h-100">
-                            <div class="fw-bold">@e.DataSource.SourceName</div>
-                            <div class="text-muted small">@SourceSentence(e.DataSource.SourceName)</div>
-
-                            @if (isGoogle)
-                            {
-                                <div class="small text-muted my-2">Search interest tracked</div>
-                            }
-                            else if (score.HasValue)
-                            {
-                                <div class="progress my-2" style="height:6px;">
-                                    <div class="progress-bar" style="width:@(matchPct.ToString("0", System.Globalization.CultureInfo.InvariantCulture))%;background-color:#6366f1;"></div>
-                                </div>
-                                <div class="small"><strong>@matchPct.ToString("0")%</strong> match</div>
-                            }
-                            else
-                            {
-                                <div class="small text-muted my-2">No match score</div>
-                            }
-
-                            <div class="text-muted small mt-2">
-                                Checked
-                                <span class="local-time"
-                                      data-utc="@e.CheckedAt.ToString("yyyy-MM-ddTHH:mm:ss'Z'", System.Globalization.CultureInfo.InvariantCulture)">@e.CheckedAt.ToString("yyyy-MM-dd HH:mm") UTC</span>
-                            </div>
-                        </div>
-                    </div>
+                    var v = score.Value > 1 ? score.Value / 100 : score.Value;
+                    matchPct = Math.Max(0, Math.Min(1, v)) * 100;
                 }
-            </div>
+                var pctText = matchPct.ToString("0", System.Globalization.CultureInfo.InvariantCulture);
+
+                <div class="d-flex align-items-center gap-3 py-2">
+                    <div class="d-flex align-items-center gap-2" style="width:150px;">
+                        @SourceIcon(e.DataSource.SourceName)
+                        <span class="fw-semibold">@e.DataSource.SourceName</span>
+                    </div>
+                    <div class="flex-grow-1">
+                        @if (isGoogle)
+                        {
+                            <span class="fw-semibold text-success">&#10003; Matched</span>
+                        }
+                        else if (score.HasValue)
+                        {
+                            <div class="small fw-semibold mb-1">@pctText% match</div>
+                            <div class="progress" style="height:6px;">
+                                <div class="progress-bar" style="width:@(pctText)%;background-color:#6366f1;"></div>
+                            </div>
+                        }
+                        else
+                        {
+                            <span class="small text-muted">No match score</span>
+                        }
+                    </div>
+                </div>
+            }
+
+            if (!confirmed)
+            {
+                <p class="text-muted small mt-2 mb-0">Not confirmed yet: @evidenceSources @(evidenceSources == 1 ? "source" : "sources") so far. A trend is confirmed when 2 or more sources have data about it.</p>
+            }
         }
     </div>
 </div>

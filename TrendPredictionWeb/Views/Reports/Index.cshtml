@@ -1,0 +1,56 @@
+﻿@{
+    ViewData["Title"] = "Reports";
+}
+
+<style>
+    .tp-tabs { border-bottom: 2px solid #e3e6f0; gap: .5rem; }
+    .tp-tabs .nav-link {
+        background: transparent;
+        border: 0;
+        border-bottom: 5px solid transparent;
+        border-radius: 10px 10px 0 0;
+        color: #4b5563;
+        font-size: 1.25rem;
+        font-weight: 700;
+        padding: .7rem 1.5rem;
+        margin-bottom: -2px;
+    }
+    .tp-tabs .nav-link:hover { background: #f3f4f8; color: #2b1f8a; }
+    .tp-tabs .nav-link.active {
+        background: #eef0ff;
+        color: #2b1f8a;
+        border-bottom-color: #2b1f8a;
+    }
+</style>
+
+<div class="container py-4 mb-5">
+    <h2 class="mb-1">Reports</h2>
+    <p class="text-muted">
+        Create a daily, weekly, monthly or yearly report of the trends, and download it as a PDF or CSV file.
+    </p>
+
+    @if (TempData["Error"] is string error)
+    {
+        <div class="alert alert-danger">@error</div>
+    }
+
+    <ul class="nav tp-tabs mb-4" id="reportTabs" role="tablist">
+        <li class="nav-item" role="presentation">
+            <button class="nav-link active" id="new-tab" data-bs-toggle="tab" data-bs-target="#newPane"
+                    type="button" role="tab" aria-controls="newPane" aria-selected="true">New report</button>
+        </li>
+        <li class="nav-item" role="presentation">
+            <button class="nav-link" id="history-tab" data-bs-toggle="tab" data-bs-target="#historyPane"
+                    type="button" role="tab" aria-controls="historyPane" aria-selected="false">Previous reports</button>
+        </li>
+    </ul>
+
+    <div class="tab-content">
+        <div class="tab-pane fade show active" id="newPane" role="tabpanel" aria-labelledby="new-tab">
+            <partial name="_ReportRequestForm" />
+        </div>
+        <div class="tab-pane fade" id="historyPane" role="tabpanel" aria-labelledby="history-tab">
+            <partial name="_ReportHistory" />
+        </div>
+    </div>
+</div>

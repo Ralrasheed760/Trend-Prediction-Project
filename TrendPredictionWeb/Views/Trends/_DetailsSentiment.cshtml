@@ -1,0 +1,224 @@
+﻿@model TrendPredictionWeb.Models.ViewModels.TrendDetailsViewModel
+
+@{
+    int pos = ViewBag.SentPositive is int p ? p : 0;
+    int neu = ViewBag.SentNeutral is int n ? n : 0;
+    int neg = ViewBag.SentNegative is int g ? g : 0;
+    int total = pos + neu + neg;
+    int posPct = total == 0 ? 0 : (int)Math.Round(pos * 100.0 / total, MidpointRounding.AwayFromZero);
+    int negPct = total == 0 ? 0 : (int)Math.Round(neg * 100.0 / total, MidpointRounding.AwayFromZero);
+    int neuPct = total == 0 ? 0 : Math.Max(0, 100 - posPct - negPct);
+
+    string topLabel = "Neutral";
+    int topPct = neuPct;
+    string topColor = "#6c757d";
+    if (posPct >= neuPct && posPct >= negPct) { topLabel = "Positive"; topPct = posPct; topColor = "#2f9e68"; }
+    else if (negPct > neuPct) { topLabel = "Negative"; topPct = negPct; topColor = "#d6455d"; }
+
+    var sentimentJson = System.Text.Json.JsonSerializer.Serialize(
+        Model.History
+            .Where(h => h.SentimentScore != null)
+            .OrderBy(h => h.RecordedAt)
+            .Select(h => new
+            {
+                t = DateTime.SpecifyKind(h.RecordedAt, DateTimeKind.Utc)
+                    .ToString("yyyy-MM-ddTHH:mm:ss'Z'", System.Globalization.CultureInfo.InvariantCulture),
+                s = h.SentimentScore
+            }));
+}
+
+<div class="card border-0 shadow-sm mb-4">
+    <div class="card-body">
+        <h5 class="mb-0 d-flex align-items-center gap-1">
+            People's Pulse
+            <button type="button" class="btn btn-link btn-sm p-0 sent-info"
+                    data-bs-toggle="popover" data-bs-trigger="click" data-bs-container="body" data-bs-placement="top"
+                    data-bs-title="People's Pulse"
+                    data-bs-content="Shows how news and videos talk about this trend: positive, neutral or negative. The chart shows the average opinion over time. Above 0 is positive, near 0 is neutral, below 0 is negative."
+                    aria-label="What is People's Pulse?">&#9432;</button>
+        </h5>
+        <div class="text-muted small mb-3">How do people feel about this trend?</div>
+
+        <div class="row g-4 align-items-center">
+            <div class="col-lg-5">
+                @if (total == 0)
+                {
+                    <p class="text-muted mb-0">No opinion data yet.</p>
+                }
+                else
+                {
+                    <div class="d-flex flex-wrap align-items-center gap-4">
+                        <div style="position:relative;width:170px;height:170px;border-radius:50%;
+                                    background:conic-gradient(#3dba7e 0 @(posPct)%, #dfe3ec 0 @(posPct + neuPct)%, #f6a5b1 0 100%);">
+                            <div style="position:absolute;inset:24px;border-radius:50%;background:#fff;
+                                        display:flex;flex-direction:column;align-items:center;justify-content:center;">
+                                <div style="font-size:1.8rem;font-weight:700;line-height:1;">@(topPct)%</div>
+                                <div style="font-weight:600;color:@topColor;">@topLabel</div>
+                            </div>
+                        </div>
+
+                        <div style="min-width:180px;">
+                            <div class="d-flex align-items-center mb-2">
+                                <span style="width:12px;height:12px;border-radius:50%;background:#3dba7e;display:inline-block;" class="me-2"></span>
+                                <span class="flex-grow-1">Positive</span>
+                                <strong class="ms-4">@(posPct)%</strong>
+                            </div>
+                            <div class="d-flex align-items-center mb-2">
+                                <span style="width:12px;height:12px;border-radius:50%;background:#dfe3ec;display:inline-block;" class="me-2"></span>
+                                <span class="flex-grow-1">Neutral</span>
+                                <strong class="ms-4">@(neuPct)%</strong>
+                            </div>
+                            <div class="d-flex align-items-center">
+                                <span style="width:12px;height:12px;border-radius:50%;background:#f6a5b1;display:inline-block;" class="me-2"></span>
+                                <span class="flex-grow-1">Negative</span>
+                                <strong class="ms-4">@(negPct)%</strong>
+                            </div>
+                        </div>
+                    </div>
+                }
+            </div>
+
+            <div class="col-lg-7">
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                    <strong>Over time</strong>
+                    <select id="sentPeriod" class="form-select form-select-sm" style="width:auto;" aria-label="Period">
+                        <option value="7">Last 7 days</option>
+                        <option value="30">Last 30 days</option>
+                        <option value="0" selected>All recorded</option>
+                    </select>
+                </div>
+                <div id="sentMessage" class="text-muted small d-none"></div>
+                <div style="position:relative;height:220px;">
+                    <canvas id="sentChart" aria-label="Sentiment over time chart" role="img"></canvas>
+                </div>
+                <script type="application/json" id="sentimentData">@Html.Raw(sentimentJson)</script>
+                <div class="text-muted small mt-2">Above 0 = positive &middot; Near 0 = neutral &middot; Below 0 = negative</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    document.addEventListener('DOMContentLoaded', function () {
+        if (typeof bootstrap !== 'undefined') {
+            var infos = document.querySelectorAll('.sent-info');
+            infos.forEach(function (el) { new bootstrap.Popover(el); });
+
+            document.addEventListener('click', function (e) {
+                infos.forEach(function (el) {
+                    if (el.contains(e.target)) return;
+                    var tip = document.querySelector('.popover');
+                    if (tip && tip.contains(e.target)) return;
+                    var inst = bootstrap.Popover.getInstance(el);
+                    if (inst) inst.hide();
+                });
+            });
+        }
+
+        var dataEl = document.getElementById('sentimentData');
+        var canvas = document.getElementById('sentChart');
+        var msg = document.getElementById('sentMessage');
+        var sel = document.getElementById('sentPeriod');
+        if (!dataEl || !canvas || !msg || !sel) return;
+
+        if (typeof Chart === 'undefined') {
+            canvas.parentElement.classList.add('d-none');
+            msg.textContent = 'The chart could not be loaded.';
+            msg.classList.remove('d-none');
+            return;
+        }
+
+        var rows = [];
+        try { rows = JSON.parse(dataEl.textContent) || []; } catch (e) { rows = []; }
+
+        var chart = null;
+        var fmt = { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' };
+
+        function render() {
+            var days = parseInt(sel.value, 10);
+            var cutoff = days > 0 ? Date.now() - days * 86400000 : 0;
+
+            var points = rows
+                .filter(function (r) { return new Date(r.t).getTime() >= cutoff; })
+                .map(function (r) { return { x: new Date(r.t).getTime(), y: Math.round(Number(r.s) * 100) }; })
+                .filter(function (pt) { return !isNaN(pt.y); });
+
+            if (chart) { chart.destroy(); chart = null; }
+
+            if (points.length < 2) {
+                canvas.parentElement.classList.add('d-none');
+                msg.textContent = 'Not enough history yet to draw a chart for this selection.';
+                msg.classList.remove('d-none');
+                return;
+            }
+
+            canvas.parentElement.classList.remove('d-none');
+            msg.classList.add('d-none');
+
+            var shortRange = (points[points.length - 1].x - points[0].x) < 2 * 86400000;
+
+            chart = new Chart(canvas, {
+                type: 'line',
+                data: {
+                    datasets: [{
+                        data: points,
+                        borderColor: '#6b7280',
+                        borderWidth: 1.5,
+                        segment: {
+                            borderColor: function (ctx) { return ctx.p1.parsed.y >= 0 ? '#2f9e68' : '#e0546b'; }
+                        },
+                        fill: {
+                            target: 'origin',
+                            above: 'rgba(61,186,126,0.35)',
+                            below: 'rgba(246,165,177,0.45)'
+                        },
+                        tension: 0.3,
+                        pointRadius: 2
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: {
+                            callbacks: {
+                                title: function (items) {
+                                    return new Date(items[0].parsed.x).toLocaleString('en-US', fmt);
+                                },
+                                label: function (item) {
+                                    var v = item.parsed.y;
+                                    return (v > 0 ? '+' : '') + v;
+                                }
+                            }
+                        }
+                    },
+                    scales: {
+                        x: {
+                            type: 'linear',
+                            bounds: 'data',
+                            ticks: {
+                                maxTicksLimit: 6,
+                                maxRotation: 0,
+                                callback: function (v) {
+                                    var d = new Date(v);
+                                    return shortRange
+                                        ? d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
+                                        : d.toLocaleString('en-US', { month: 'short', day: 'numeric' });
+                                }
+                            }
+                        },
+                        y: {
+                            min: -100,
+                            max: 100,
+                            ticks: { stepSize: 50 }
+                        }
+                    }
+                }
+            });
+        }
+
+        sel.addEventListener('change', render);
+        render();
+    });
+</script>

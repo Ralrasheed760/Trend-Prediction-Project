@@ -2,7 +2,6 @@
 
 namespace TrendPredictionWeb.Models.FastApi;
 
-// الطلب اللي نرسله لرزان
 public class ChatRequestDto
 {
     [JsonPropertyName("category_id")]
@@ -15,7 +14,6 @@ public class ChatRequestDto
     public string Question { get; set; } = "";
 }
 
-// الرد اللي يرجع من رزان
 public class ChatResponseDto
 {
     [JsonPropertyName("keyword")]
@@ -43,10 +41,8 @@ public class ChatResponseDto
     public ChatResultDto? Chat { get; set; }
 }
 
-// الجزء اللي فيه جواب Gemini
 public class ChatResultDto
 {
-    // Success / Unavailable / Error
     [JsonPropertyName("status")]
     public string? Status { get; set; }
 

@@ -17,7 +17,6 @@ public class RefreshResult
     public bool IsPartial => IsCompleted && CollectionStatus == "PartialError";
 }
 
-// معلومات الكلمة اللي ترجع من POST /keywords
 public class KeywordInfoDto
 {
     [JsonPropertyName("keywordId")] public int KeywordId { get; set; }
@@ -28,7 +27,6 @@ public class KeywordInfoDto
     [JsonPropertyName("status")] public string? Status { get; set; }
 }
 
-// رد POST /keywords: Created (جديدة وتم تحليلها) أو Existing (موجودة من قبل)
 public class KeywordCreateResult
 {
     [JsonPropertyName("status")] public string Status { get; set; } = "";
@@ -76,7 +74,6 @@ public class FastApiClient
         }
     }
 
-    // ننشئ كلمة جديدة ونحللها في طلب واحد (رزان تحفظها وتشغّل التحليل)
     public async Task<KeywordCreateResult?> CreateKeywordAsync(
         int categoryId, string keyword, int userId, CancellationToken ct = default)
     {
@@ -127,7 +124,6 @@ public class FastApiClient
         }
     }
 
-    // التنبؤ + الخصائص + SHAP لترند واحد
     public async Task<PredictDto?> GetPredictionAsync(
         int categoryId, string keyword, CancellationToken ct = default)
     {
@@ -152,7 +148,6 @@ public class FastApiClient
         }
     }
 
-    // نسأل المساعد (Gemini) عن ترند عبر خدمة رزان
     public async Task<ChatResponseDto?> AskAsync(
         int categoryId, string keyword, string question, CancellationToken ct = default)
     {

@@ -1,18 +1,29 @@
 ﻿@model TrendPredictionWeb.Models.ViewModels.TrendDetailsViewModel
+@using TrendPredictionWeb.Services
 
 @{
     var predictionText = ViewData["PredictionText"] as string;
+    var predKind = TrendLook.PredKind(predictionText);
+    var dirWord = predKind == "up" ? "increase" : predKind == "down" ? "decrease" : "stability";
 
     string FeatureLabel(string f) => f switch
     {
-        "volume" => "Volume",
-        "growth" => "Growth",
-        "velocity" => "Velocity",
-        "engagement" => "Engagement",
-        "sentiment" => "Sentiment",
-        "relevance" => "Relevance",
-        "historical_behavior" => "Historical Behavior",
+        "volume" => "Search Interest",
+        "growth" => "Past Growth",
+        "velocity" => "Spread Speed",
+        "engagement" => "Audience Engagement",
+        "relevance" => "Keyword Match",
+        "historical_behavior" => "Past Performance",
         _ => f
+    };
+
+    string IconPaths(string f) => f switch
+    {
+        "engagement" => "<path d=\"M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2\"/><circle cx=\"9\" cy=\"7\" r=\"4\"/><path d=\"M23 21v-2a4 4 0 0 0-3-3.87\"/><path d=\"M16 3.13a4 4 0 0 1 0 7.75\"/>",
+        "volume" => "<polygon points=\"12 2 2 7 12 12 22 7 12 2\"/><polyline points=\"2 17 12 22 22 17\"/><polyline points=\"2 12 12 17 22 12\"/>",
+        "velocity" => "<polygon points=\"13 2 3 14 12 14 11 22 21 10 12 10 13 2\"/>",
+        "historical_behavior" => "<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M12 7v5l3 2\"/>",
+        _ => "<line x1=\"6\" y1=\"20\" x2=\"6\" y2=\"13\"/><line x1=\"12\" y1=\"20\" x2=\"12\" y2=\"6\"/><line x1=\"18\" y1=\"20\" x2=\"18\" y2=\"10\"/>"
     };
 
     string FeatureValue(string key)
@@ -32,11 +43,13 @@
         };
     }
 
-    var featureKeys = new[] { "volume", "growth", "velocity", "engagement", "sentiment", "relevance", "historical_behavior" };
+    var featureKeys = new[] { "volume", "growth", "velocity", "engagement", "relevance", "historical_behavior" };
     var featureRows = new List<(string Key, double? Shap)>();
     if (Model.Prediction != null && Model.Prediction.Explanation.Any())
     {
-        foreach (var item in Model.Prediction.Explanation.OrderByDescending(x => Math.Abs(x.ShapValue ?? 0)))
+        foreach (var item in Model.Prediction.Explanation
+            .Where(x => x.Feature != "sentiment")
+            .OrderByDescending(x => Math.Abs(x.ShapValue ?? 0)))
         {
             featureRows.Add((item.Feature, item.ShapValue ?? 0));
         }
@@ -53,9 +66,8 @@
         "growth" => "How much interest changed from the first reading to the latest one.",
         "velocity" => "How fast interest is moving up or down.",
         "engagement" => "How much people interact (likes, comments) with related videos.",
-        "sentiment" => "Whether news and videos talk about it in a positive or negative way. Below 0 is negative, above 0 is positive.",
         "relevance" => "How closely news and videos match this keyword (0 to 1).",
-        "historical_behavior" => "How steady or jumpy this trend has been in the past.",
+        "historical_behavior" => "On average, how interest moved in the past. Above 0 means it usually rose, below 0 means it usually fell.",
         _ => "A factor the model looked at."
     };
 
@@ -69,7 +81,7 @@
             sb.Append("<br><br><b>Effect:</b> ");
             if (Math.Abs(shap.Value) < 0.0005)
             {
-                sb.Append("none. The model did not use it for this prediction.");
+                sb.Append("No effect. This factor did not push the prediction up or down.");
             }
             else
             {
@@ -77,7 +89,7 @@
                 sb.Append("&quot;").Append(System.Net.WebUtility.HtmlEncode(predictionText ?? "the prediction")).Append("&quot; by ");
                 sb.Append(Math.Abs(shap.Value).ToString("0.000", System.Globalization.CultureInfo.InvariantCulture)).Append(".");
             }
-            sb.Append("<br><br><small>The value is the real measurement. The effect is how much the model used it, so a low or negative value can still push the prediction up.</small>");
+            sb.Append("<br><br><small>The effect shows how much this factor pushed the prediction.</small>");
         }
         return sb.ToString();
     }
@@ -87,18 +99,15 @@
 {
     <div class="card border-0 shadow-sm mb-4">
         <div class="card-body">
-            <h5 class="mb-1">What influenced this prediction?</h5>
-            <p class="text-muted small mb-2">
-                Tap the &#9432; next to a name to see what it means.
-            </p>
-            @if (maxShap > 0)
-            {
-                <div class="text-muted small mb-3">
-                    <span style="color:#6366f1;">&#9632;</span> Helped the prediction (@(predictionText ?? "the prediction"))
-                    &nbsp;
-                    <span style="color:#ef4444;">&#9632;</span> Worked against it
-                </div>
-            }
+            <h5 class="fw-bold mb-0">
+                What Influenced This Prediction?
+                <button type="button" class="btn btn-link btn-sm p-0 align-baseline"
+                        data-bs-toggle="popover" data-bs-trigger="click" data-bs-html="true"
+                        data-bs-placement="top" data-bs-title="What Influenced This Prediction?"
+                        data-bs-content="Each row is a factor the AI model looked at. The bar shows how strongly it pushed the prediction. Tap the &#9432; next to a name to see what it means."
+                        aria-label="About this section">&#9432;</button>
+            </h5>
+            <p class="text-muted small mb-3">The key factors and their impact on the prediction (based on SHAP).</p>
 
             @if (featureRows.Count == 0)
             {
@@ -109,37 +118,38 @@
                 foreach (var row in featureRows)
                 {
                     var noEffect = row.Shap.HasValue && Math.Abs(row.Shap.Value) < 0.0005;
-                    <div class="mb-3">
-                        <div class="d-flex justify-content-between align-items-center small">
-                            <span>
-                                <strong>@FeatureLabel(row.Key)</strong>
-                                <button type="button" class="btn btn-link btn-sm p-0 ms-1 align-baseline"
-                                        data-bs-toggle="popover" data-bs-trigger="click" data-bs-html="true"
-                                        data-bs-placement="top"
-                                        data-bs-title="@FeatureLabel(row.Key)"
-                                        data-bs-content="@PopoverHtml(row.Key, row.Shap)"
-                                        aria-label="What is @FeatureLabel(row.Key)?">&#9432;</button>
-                                <span class="text-muted">&middot; Value now: @FeatureValue(row.Key)</span>
+                    var supports = row.Shap.HasValue && row.Shap.Value >= 0;
+                    var color = noEffect ? "#94a3b8" : supports ? "#22c55e" : "#ef4444";
+                    var pillText = noEffect ? "No effect" : supports ? "Supports " + dirWord : "Works against it";
+                    var pillStyle = noEffect ? "background:#f1f5f9;color:#64748b;"
+                        : supports ? "background:#dcfce7;color:#15803d;" : "background:#fee2e2;color:#b91c1c;";
+
+                    <div class="d-flex flex-wrap flex-md-nowrap align-items-center gap-2 gap-md-3 py-2">
+                        <div class="d-flex align-items-center gap-2 text-nowrap" style="width:260px;flex:none;">
+                            <span style="color:@color;display:inline-flex;">
+                                <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">@Html.Raw(IconPaths(row.Key))</svg>
                             </span>
-                            @if (row.Shap.HasValue)
-                            {
-                                if (noEffect)
-                                {
-                                    <span class="text-muted">No effect</span>
-                                }
-                                else
-                                {
-                                    <span class="text-muted">Effect: @(row.Shap.Value > 0 ? "Helped" : "Worked against") @(row.Shap.Value >= 0 ? "+" : "")@row.Shap.Value.ToString("0.000")</span>
-                                }
-                            }
+                            <strong>@FeatureLabel(row.Key)</strong>
+                            <button type="button" class="btn btn-link btn-sm p-0 align-baseline"
+                                    data-bs-toggle="popover" data-bs-trigger="click" data-bs-html="true"
+                                    data-bs-placement="top"
+                                    data-bs-title="@FeatureLabel(row.Key)"
+                                    data-bs-content="@PopoverHtml(row.Key, row.Shap)"
+                                    aria-label="What is @FeatureLabel(row.Key)?">&#9432;</button>
                         </div>
+
                         @if (row.Shap.HasValue)
                         {
                             var pct = (maxShap > 0 && !noEffect) ? Math.Abs(row.Shap.Value) / maxShap * 100 : 0;
-                            var color = row.Shap.Value >= 0 ? "#6366f1" : "#ef4444";
-                            <div class="progress" style="height:8px;">
-                                <div class="progress-bar" style="width:@(pct.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture))%;background-color:@color;"></div>
+                            <span class="text-nowrap" style="@pillStyle border-radius:999px;padding:2px 12px;font-size:13px;font-weight:600;width:160px;flex:none;text-align:center;">@pillText</span>
+                            <div class="flex-grow-1" style="height:10px;background:#e5e7eb;border-radius:999px;overflow:hidden;min-width:120px;">
+                                <div style="height:100%;border-radius:999px;width:@(pct.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture))%;background:@color;"></div>
                             </div>
+                            <span class="text-muted text-end" style="width:64px;flex:none;">@(noEffect ? "0.000" : (row.Shap.Value >= 0 ? "+" : "") + row.Shap.Value.ToString("0.000", System.Globalization.CultureInfo.InvariantCulture))</span>
+                        }
+                        else
+                        {
+                            <span class="text-muted small">Value now: @FeatureValue(row.Key)</span>
                         }
                     </div>
                 }

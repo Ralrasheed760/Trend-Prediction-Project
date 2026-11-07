@@ -1,0 +1,201 @@
+﻿@using TrendPredictionWeb.Models
+@{
+    var history = ViewBag.History as List<PeriodReport> ?? new List<PeriodReport>();
+    var categories = ViewBag.Categories as List<Category> ?? new List<Category>();
+    var catNames = categories.ToDictionary(c => c.CategoryId, c => c.Name);
+}
+
+<style>
+    .tp-btn-soft {
+        background: #eef0ff; color: #2b1f8a; border: 0; border-radius: 999px;
+        padding: .3rem .9rem; font-weight: 600; text-decoration: none;
+    }
+    .tp-btn-soft:hover { background: #dfe3ff; color: #2b1f8a; }
+
+    .tp-btn-trash {
+        background: #fef2f2; color: #dc2626; border: 0; border-radius: 999px;
+        width: 34px; height: 34px; padding: 0;
+        display: inline-flex; align-items: center; justify-content: center;
+    }
+    .tp-btn-trash:hover { background: #fee2e2; color: #b91c1c; }
+</style>
+
+<div class="card shadow-sm" id="tpHistoryCard">
+    <div class="card-body">
+        @if (history.Count == 0)
+        {
+            <p class="text-muted mb-0">No reports yet. Your requested reports will appear here.</p>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th>Requested</th>
+                            <th>Period</th>
+                            <th>Category</th>
+                            <th>Prediction</th>
+                            <th>Min strength</th>
+                            <th>Format</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var r in history)
+                        {
+                            <tr>
+                                <td>@r.GeneratedAt.ToString("MMM d, yyyy h:mm tt")</td>
+                                <td>@r.ReportType</td>
+                                <td>@(r.CategoryId.HasValue && catNames.ContainsKey(r.CategoryId.Value) ? catNames[r.CategoryId.Value] : "All")</td>
+                                <td>@(string.IsNullOrEmpty(r.Prediction) ? "All" : r.Prediction)</td>
+                                <td>@r.MinStrength</td>
+                                <td>@r.Format</td>
+                                <td class="text-end text-nowrap">
+                                    <a class="btn btn-sm tp-btn-soft"
+                                       asp-controller="Reports" asp-action="DownloadPeriod" asp-route-id="@r.PeriodReportId">Download</a>
+                                    <button type="button" class="tp-btn-trash tp-del-btn ms-1"
+                                            data-id="@r.PeriodReportId" aria-label="Delete report">
+                                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>
+                                    </button>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+</div>
+
+<div class="modal fade" id="tpDeleteModal" tabindex="-1" aria-hidden="true" data-delete-url="@Url.Action("DeletePeriod", "Reports")">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-body p-4">
+                @Html.AntiForgeryToken()
+                <h5 class="fw-bold mb-2">Delete this report?</h5>
+                <p class="text-muted mb-0">This removes the report from your history. This cannot be undone.</p>
+                <div id="tpDeleteError" class="text-danger small mt-2 d-none"></div>
+            </div>
+            <div class="modal-footer border-0 pt-0">
+                <button type="button" class="btn btn-danger" id="tpDeleteConfirm">Delete</button>
+                <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    function tpShowError(form, message) {
+        var old = form.querySelector('.tp-js-error');
+        if (old) old.remove();
+        if (!message) return;
+
+        var div = document.createElement('div');
+        div.className = 'alert alert-danger tp-js-error mt-3';
+        div.textContent = message;
+
+        var btn = form.querySelector('button[type="submit"]');
+        btn.insertAdjacentElement('beforebegin', div);
+    }
+
+    function tpFileName(resp, fallback) {
+        var cd = resp.headers.get('Content-Disposition') || '';
+        var m = /filename\*=UTF-8''([^;]+)/i.exec(cd);
+        if (m) { try { return decodeURIComponent(m[1]); } catch (e) { } }
+        m = /filename="?([^";]+)"?/i.exec(cd);
+        return m ? m[1] : fallback;
+    }
+
+    async function tpRefreshHistory() {
+        try {
+            var html = await (await fetch(window.location.pathname, { credentials: 'same-origin' })).text();
+            var doc = new DOMParser().parseFromString(html, 'text/html');
+            var fresh = doc.getElementById('tpHistoryCard');
+            var cur = document.getElementById('tpHistoryCard');
+            if (fresh && cur) cur.replaceWith(fresh);
+        } catch (e) { }
+    }
+
+    async function tpSubmit(ev) {
+        ev.preventDefault();
+        var form = ev.target;
+        var btn = form.querySelector('button[type="submit"]');
+        var label = btn.textContent;
+
+        tpShowError(form, '');
+        btn.disabled = true;
+        btn.textContent = 'Preparing...';
+
+        try {
+            var resp = await fetch(form.action, { method: 'POST', body: new FormData(form), credentials: 'same-origin' });
+            var type = resp.headers.get('Content-Type') || '';
+
+            if (type.indexOf('application/pdf') === 0 || type.indexOf('text/csv') === 0) {
+                var blob = await resp.blob();
+                var ext = type.indexOf('pdf') > -1 ? 'pdf' : 'csv';
+                var a = document.createElement('a');
+                a.href = URL.createObjectURL(blob);
+                a.download = tpFileName(resp, 'report.' + ext);
+                document.body.appendChild(a);
+                a.click();
+                a.remove();
+                setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+
+                await tpRefreshHistory();
+            } else {
+                var html = await resp.text();
+                var doc = new DOMParser().parseFromString(html, 'text/html');
+                var err = doc.querySelector('.alert-danger');
+                tpShowError(form, err ? err.textContent.trim() : 'Something went wrong. Please try again.');
+            }
+        } catch (e) {
+            tpShowError(form, 'We could not reach the server. Please check your connection and try again.');
+        } finally {
+            btn.disabled = false;
+            btn.textContent = label;
+        }
+        return false;
+    }
+
+    (function () {
+        var pendingId = null;
+
+        document.addEventListener('click', function (e) {
+            var trash = e.target.closest('.tp-del-btn');
+            if (!trash) return;
+            pendingId = trash.getAttribute('data-id');
+            var modalEl = document.getElementById('tpDeleteModal');
+            document.getElementById('tpDeleteError').classList.add('d-none');
+            bootstrap.Modal.getOrCreateInstance(modalEl).show();
+        });
+
+        document.addEventListener('click', async function (e) {
+            if (e.target.id !== 'tpDeleteConfirm') return;
+            var modalEl = document.getElementById('tpDeleteModal');
+            var errEl = document.getElementById('tpDeleteError');
+            var btn = e.target;
+            if (!pendingId) return;
+
+            var body = new FormData();
+            body.append('id', pendingId);
+            body.append('__RequestVerificationToken', modalEl.querySelector('input[name="__RequestVerificationToken"]').value);
+
+            btn.disabled = true;
+            errEl.classList.add('d-none');
+
+            try {
+                var resp = await fetch(modalEl.getAttribute('data-delete-url'), { method: 'POST', body: body, credentials: 'same-origin' });
+                if (!resp.ok) throw new Error('bad response');
+                bootstrap.Modal.getOrCreateInstance(modalEl).hide();
+                pendingId = null;
+                await tpRefreshHistory();
+            } catch (ex) {
+                errEl.textContent = 'We could not delete this report. Please try again.';
+                errEl.classList.remove('d-none');
+            } finally {
+                btn.disabled = false;
+            }
+        });
+    })();
+</script>

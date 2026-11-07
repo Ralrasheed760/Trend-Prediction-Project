@@ -16,11 +16,9 @@ public class BookmarksController : Controller
         _db = db;
     }
 
-    // رقم المستخدمة الحالية من الجلسة
     private int? CurrentUserId =>
         int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var id) ? id : null;
 
-    // قائمة المحفوظات
     [HttpGet]
     public async Task<IActionResult> Index(CancellationToken ct)
     {
@@ -36,7 +34,6 @@ public class BookmarksController : Controller
         return View(items);
     }
 
-    // حفظ ترند
     [HttpPost, ValidateAntiForgeryToken]
     public async Task<IActionResult> Add(int trendId, string? returnUrl, CancellationToken ct)
     {
@@ -66,7 +63,6 @@ public class BookmarksController : Controller
         return RedirectBack(returnUrl);
     }
 
-    // إزالة الحفظ (نحذف الحفظ فقط، مو الترند)
     [HttpPost, ValidateAntiForgeryToken]
     public async Task<IActionResult> Remove(int trendId, string? returnUrl, CancellationToken ct)
     {
@@ -85,7 +81,6 @@ public class BookmarksController : Controller
         return RedirectBack(returnUrl);
     }
 
-    // نرجع للصفحة اللي جينا منها (بشرط تكون من موقعنا)
     private IActionResult RedirectBack(string? returnUrl) =>
         !string.IsNullOrEmpty(returnUrl) && Url.IsLocalUrl(returnUrl)
             ? LocalRedirect(returnUrl)

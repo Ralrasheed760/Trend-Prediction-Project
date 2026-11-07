@@ -1,4 +1,5 @@
 ﻿@model TrendPredictionWeb.Models.FastApi.TrendDto
+@using TrendPredictionWeb.Services
 
 @{
     var t = Model;
@@ -11,13 +12,18 @@
     var isSaved = bookmarked.Contains(t.TrendId);
     var categoryName = categoryNames.TryGetValue(t.CategoryId, out var cn) ? cn : "";
 
-    string BadgeClass(string? p) => p?.ToLowerInvariant() switch
-    {
-        "increasing" => "bg-success",
-        "decreasing" => "bg-danger",
-        "stable" => "bg-secondary",
-        _ => "bg-light text-dark"
-    };
+    var predKind = TrendLook.PredKind(t.Prediction);
+    var predLabel = TrendLook.PredLabel(t.Prediction);
+    var predBg = predKind == "up" ? "#16a34a" : predKind == "down" ? "#dc2626" : "#64748b";
+
+    var strengthPts = TrendLook.Points(t.TrendScore);
+    var confPts = TrendLook.Points(t.ConfidenceScore);
+    var confWord = TrendLook.ConfidenceWord(t.ConfidenceScore);
+    var strengthWord = TrendLook.StrengthWord(t.TrendScore);
+    var changeKind = TrendLook.ChangeKind(t.GrowthRate);
+    var changeWord = TrendLook.ChangeWord(t.GrowthRate);
+    var changeColor = TrendLook.ChangeColor(t.GrowthRate);
+    var changeText = TrendLook.ChangeText(t.GrowthRate);
 
     string Ago(int trendId)
     {
@@ -31,25 +37,31 @@
 
     string ExplanationFor(TrendPredictionWeb.Models.FastApi.TrendDto trend)
     {
-        DateTime? last = lastUpdated.TryGetValue(trend.TrendId, out var lu) ? lu : null;
-        var paragraphs = TrendPredictionWeb.Services.PredictionExplainer.Explain(
-            trend.Name, trend.GrowthRate, trend.Prediction, trend.ConfidenceScore, last);
-        return string.Join("||", paragraphs);
+        var s = PredictionExplainer.Summarize(trend.GrowthRate, trend.Prediction, trend.ConfidenceScore);
+        return s == null ? "" : string.Join("||", s.Headline, s.Sentence, s.Direction);
     }
 }
 
 <div class="col-md-6 col-xl-4">
     <div class="card border-0 shadow-sm h-100 trend-card"
-         style="cursor:pointer;"
+         style="cursor:pointer;border-radius:16px;"
          data-id="@t.TrendId"
          data-name="@t.Name"
          data-category="@categoryName"
          data-description="@t.Description"
-         data-prediction="@(t.Prediction ?? "-")"
-         data-badge="@BadgeClass(t.Prediction)"
-         data-score="@(t.TrendScore?.ToString("0.00") ?? "-")"
-         data-confidence="@(t.ConfidenceScore?.ToString("0.00") ?? "-")"
-         data-growth="@(t.GrowthRate?.ToString("+0.0;-0.0;0.0") ?? "-")%"
+         data-prediction="@predLabel"
+         data-pred-kind="@predKind"
+         data-pred-bg="@predBg"
+         data-score="@(strengthPts?.ToString() ?? "-")"
+         data-strength-word="@strengthWord"
+         data-confidence="@(confPts?.ToString() ?? "-")"
+         data-confidence-word="@confWord"
+         data-confidence-style="@TrendLook.PillStyle(confWord)"
+         data-strength-style="@TrendLook.PillStyle(strengthWord)"
+         data-change-kind="@changeKind"
+         data-change-word="@changeWord"
+         data-change-color="@changeColor"
+         data-change-text="@changeText"
          data-updated="@Ago(t.TrendId)"
          data-explanation="@ExplanationFor(t)">
 
@@ -58,41 +70,45 @@
             <input type="hidden" name="trendId" value="@t.TrendId" />
             <input type="hidden" name="returnUrl" value="@returnUrl" />
             <button type="submit"
-                    class="btn btn-sm @(isSaved ? "btn-warning" : "btn-light border") shadow-sm"
+                    class="btn btn-sm shadow-sm"
+                    style="@(isSaved ? "background:#eef0ff;color:#2b1f8a;border:1.5px solid #c7cbf0;" : "background:#fff;color:#2b1f8a;border:1.5px solid #2b1f8a;")"
                     title="@(isSaved ? "Remove from bookmarks" : "Bookmark")">
                 @(isSaved ? "★" : "☆")
             </button>
         </form>
 
-        <div class="card-body">
-            <span class="badge @BadgeClass(t.Prediction) mb-2">@(t.Prediction ?? "-")</span>
-            <h5 class="fw-semibold mb-1">@t.Name</h5>
-            <div class="text-muted small mb-2">@categoryName</div>
+        <div class="card-body pb-2">
+            <span class="d-inline-flex align-items-center gap-1 text-white fw-semibold mb-2"
+                  style="background:@predBg;border-radius:8px;padding:3px 10px;font-size:14px;">
+                @predLabel @TrendLook.Svg(predKind == "up" ? "arrow-up" : predKind == "down" ? "arrow-down" : "flat", 18)
+            </span>
+            <h5 class="fw-bold mb-0">@t.Name</h5>
+            <div class="text-muted small mb-3">@categoryName</div>
 
-            @if (!string.IsNullOrWhiteSpace(t.Description))
-            {
-                <p class="text-muted small mb-3"
-                   style="display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;">
-                    @t.Description
-                </p>
-            }
-
-            <div class="d-flex justify-content-between">
+            <div class="d-flex justify-content-between align-items-start">
                 <div>
-                    <div class="text-muted small">Trend Score</div>
-                    <div class="fw-bold fs-5">@(t.TrendScore?.ToString("0.00") ?? "-")</div>
+                    <div class="d-flex align-items-center gap-2 text-muted small" style="margin-bottom:6px;">
+                        <span style="color:#2563eb;display:inline-flex;">@TrendLook.Svg("bars", 22)</span>
+                        Trend Strength
+                    </div>
+                    <div class="fw-bold fs-5">@(strengthPts?.ToString() ?? "-") <span class="fw-bold">/ 100</span></div>
+                    <span class="d-inline-block fw-bold" style="@TrendLook.PillStyle(strengthWord)border-radius:999px;padding:1px 12px;font-size:13px;">@strengthWord</span>
                 </div>
                 <div class="text-center">
-                    <div class="text-muted small">Confidence</div>
-                    <div class="fw-bold fs-5">@(t.ConfidenceScore?.ToString("0.00") ?? "-")</div>
+                    <div class="text-muted small" style="margin-bottom:6px;">Confidence</div>
+                    <div class="fw-bold fs-5">@(confPts?.ToString() ?? "-") <span class="fw-bold">/ 100</span></div>
+                    <span class="d-inline-block fw-bold" style="@TrendLook.PillStyle(confWord)border-radius:999px;padding:1px 12px;font-size:13px;">@confWord</span>
                 </div>
                 <div class="text-end">
-                    <div class="text-muted small">Growth</div>
-                    <div class="fw-bold fs-5">@(t.GrowthRate?.ToString("+0.0;-0.0;0.0") ?? "-")%</div>
+                    <div class="text-muted small" style="margin-bottom:6px;">Interest Change</div>
+                    <div class="fw-bold d-flex align-items-center justify-content-end gap-1" style="color:@changeColor;">
+                        @TrendLook.Svg(changeKind == "up" ? "arrow-up" : changeKind == "down" ? "arrow-down" : "flat", 22) @changeWord
+                    </div>
+                    <div class="fw-semibold small" style="color:@changeColor;">@changeText</div>
                 </div>
             </div>
         </div>
-        <div class="card-footer bg-white border-0 text-muted small d-flex justify-content-between align-items-center">
+        <div class="card-footer bg-transparent border-0 text-muted small d-flex justify-content-between align-items-center">
             <span>@Ago(t.TrendId)</span>
             <span class="tp-arrow" aria-hidden="true">&rsaquo;</span>
         </div>

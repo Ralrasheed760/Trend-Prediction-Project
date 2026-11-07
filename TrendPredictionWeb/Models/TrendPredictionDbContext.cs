@@ -35,6 +35,9 @@ public partial class TrendPredictionDbContext : DbContext
 
     public virtual DbSet<Report> Reports { get; set; }
 
+    // [Amshaa] Added: period reports table
+    public virtual DbSet<PeriodReport> PeriodReports { get; set; }
+
     public virtual DbSet<Trend> Trends { get; set; }
 
     public virtual DbSet<TrendEvidence> TrendEvidences { get; set; }
@@ -308,6 +311,25 @@ public partial class TrendPredictionDbContext : DbContext
                 .HasForeignKey(d => d.DataSourceId)
                 .OnDelete(DeleteBehavior.ClientSetNull)
                 .HasConstraintName("FK_RawData_DataSource");
+        });
+
+        // [Amshaa] Added: mapping for the PeriodReport table
+        modelBuilder.Entity<PeriodReport>(entity =>
+        {
+            entity.HasKey(e => e.PeriodReportId).HasName("PK_PeriodReport");
+
+            entity.ToTable("PeriodReport");
+
+            entity.Property(e => e.PeriodReportId).HasColumnName("periodReportId");
+            entity.Property(e => e.UserId).HasColumnName("userId");
+            entity.Property(e => e.ReportType).HasMaxLength(10).IsUnicode(false).HasColumnName("reportType");
+            entity.Property(e => e.CategoryId).HasColumnName("categoryId");
+            entity.Property(e => e.Prediction).HasMaxLength(20).IsUnicode(false).HasColumnName("prediction");
+            entity.Property(e => e.MinStrength).HasColumnName("minStrength");
+            entity.Property(e => e.Format).HasMaxLength(10).IsUnicode(false).HasColumnName("format");
+            entity.Property(e => e.GeneratedAt).HasDefaultValueSql("(getdate())").HasColumnName("generatedAt");
+            entity.Property(e => e.FileName).HasMaxLength(200).HasColumnName("fileName");
+            entity.Property(e => e.FileData).HasColumnName("fileData");
         });
 
         modelBuilder.Entity<Report>(entity =>

@@ -2,7 +2,6 @@
 
 namespace TrendPredictionWeb.Models.FastApi;
 
-// نتيجة منتج واحد داخل نتيجة التصنيف
 public class DiscoveryProductResultDto
 {
     [JsonPropertyName("keyword")] public string? Keyword { get; set; }
@@ -17,7 +16,6 @@ public class DiscoveryProductResultDto
     [JsonPropertyName("message")] public string? Message { get; set; }
 }
 
-// رد /discovery/analyze لتصنيف واحد
 public class DiscoveryAnalyzeDto
 {
     [JsonPropertyName("status")] public string Status { get; set; } = "";
@@ -31,9 +29,7 @@ public class DiscoveryAnalyzeDto
     [JsonPropertyName("failedProducts")] public int FailedProducts { get; set; }
     [JsonPropertyName("results")] public List<DiscoveryProductResultDto> Results { get; set; } = new();
 
-    // الحالات اللي تعتبر "اشتغل بدون مشكلة"
     public bool IsOk => Status is "Completed" or "PartialSuccess" or "NoQualifiedProducts";
 
-    // رزان تقول: في طلب Discovery ثاني شغال الحين
     public bool IsAlreadyRunning => Status == "AlreadyRunning";
 }

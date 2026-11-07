@@ -1,4 +1,5 @@
 ﻿@model TrendPredictionWeb.Models.ViewModels.TrendDetailsViewModel
+@using TrendPredictionWeb.Services
 
 @{
     var t = Model.Trend;
@@ -7,19 +8,23 @@
 
     double? growthValue = t.GrowthRate.HasValue ? (double?)t.GrowthRate.Value : null;
 
-    var explanation = TrendPredictionWeb.Services.PredictionExplainer.Explain(
-        t.Name, growthValue, predictionText, confidenceValue, Model.LastUpdated);
+    var summary = PredictionExplainer.Summarize(growthValue, predictionText, confidenceValue);
+
+    var arrowKind = summary?.Direction switch { "up" => "arrow-up", "down" => "arrow-down", _ => "flat" };
+    var iconColor = summary?.Direction switch { "up" => "#198754", "down" => "#dc3545", _ => "#6c757d" };
 }
 
-@if (explanation.Length > 0)
+@if (summary != null)
 {
-    <div class="card border-0 shadow-sm mb-4">
-        <div class="card-body">
-            <h5 class="mb-3">Understanding This Prediction</h5>
-            @for (var i = 0; i < explanation.Length; i++)
-            {
-                <p class="text-muted @(i == explanation.Length - 1 ? "mb-0" : "mb-2")">@explanation[i]</p>
-            }
+    <div class="mb-4 p-4" style="background:#f5f7ff;border:1px solid #e0e7ff;border-radius:16px;">
+        <h5 class="mb-3 d-flex align-items-center gap-2">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="#6366f1" aria-hidden="true"><path d="M12 2l2.4 7.6L22 12l-7.6 2.4L12 22l-2.4-7.6L2 12l7.6-2.4z" /></svg>
+            Understanding This Prediction
+        </h5>
+        <div class="fw-semibold fs-5 d-flex align-items-center gap-2 mb-2">
+            <span class="d-inline-flex" style="color:@iconColor;">@TrendLook.Svg(arrowKind, 22)</span>
+            <span>@summary.Headline</span>
         </div>
+        <p class="text-muted mb-0">@summary.Sentence</p>
     </div>
 }
