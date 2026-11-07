@@ -1,31 +1,40 @@
+
+import logging
 import joblib
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 from database.category_repository import (
     get_all_categories
 )
-
 from database.trend_repository import (
     get_trends_by_category
 )
-
 from ml.prediction_service import (
     predict_current_keyword
 )
-
 from processing.keyword_service import (
     get_or_create_keyword
 )
-
 from pipeline.pipeline_service import (
     run_keyword_pipeline
+)
+
+from pipeline.discovery_service import (
+    run_discovery
+)
+from pipeline.discovery_pipeline_service import (
+    run_discovery_with_ml
 )
 
 from generative_ai.chat_service import (
     generate_trend_chat_response
 )
+
+
+logger = logging.getLogger(__name__)
 
 
 # ==================================================
@@ -43,14 +52,36 @@ app = FastAPI(
 
 
 # ==================================================
+# Unexpected Error Handler
+# ==================================================
+
+@app.exception_handler(Exception)
+async def unexpected_error_handler(
+    request: Request,
+    exc: Exception
+):
+    logger.error(
+        "Unexpected API error at %s",
+        request.url.path,
+        exc_info=(type(exc), exc, exc.__traceback__)
+    )
+
+    return JSONResponse(
+        status_code=500,
+        content={
+            "status": "Error",
+            "message": "An unexpected server error occurred."
+        }
+    )
+
+
+# ==================================================
 # Load Trained ML Model
 # ==================================================
 
 MODEL_PATH = "models/best_trend_model.joblib"
 
-model = joblib.load(
-    MODEL_PATH
-)
+model = joblib.load(MODEL_PATH)
 
 
 # ==================================================
@@ -152,11 +183,13 @@ def refresh_keyword_pipeline(
     keyword: str
 ):
     """
-    Run the complete AI pipeline for an existing keyword.
+    Run the AI pipeline for an existing keyword.
 
-    This endpoint is intended to be called by the
-    ASP.NET Core BackgroundService during the
-    scheduled 24-hour update cycle.
+    ASP.NET Core can call this endpoint during
+    its scheduled refresh cycle.
+
+    Check the returned 'status' field to
+    determine whether the pipeline succeeded.
     """
 
     result = run_keyword_pipeline(
@@ -175,21 +208,12 @@ def refresh_keyword_pipeline(
 def trend_chat(
     request: ChatRequest
 ):
-    # ----------------------------------------------
-    # Get current ML prediction, confidence,
-    # features, and SHAP explanation
-    # ----------------------------------------------
-
     prediction_result = predict_current_keyword(
         model=model,
         keyword=request.keyword,
         category_id=request.category_id,
         label_encoder=None
     )
-
-    # ----------------------------------------------
-    # Prediction data unavailable
-    # ----------------------------------------------
 
     if prediction_result.get("status") == "Error":
         return {
@@ -199,10 +223,6 @@ def trend_chat(
                 "Prediction data is unavailable."
             )
         }
-
-    # ----------------------------------------------
-    # Get stored trend information
-    # ----------------------------------------------
 
     trends = get_trends_by_category(
         category_id=request.category_id,
@@ -217,10 +237,6 @@ def trend_chat(
 
     trend = trends[0]
 
-    # ----------------------------------------------
-    # Generate grounded Generative AI response
-    # ----------------------------------------------
-
     chat_result = generate_trend_chat_response(
         keyword=request.keyword,
         category_id=request.category_id,
@@ -232,10 +248,6 @@ def trend_chat(
         features=prediction_result.get("features"),
         shap_values=prediction_result.get("explanation")
     )
-
-    # ----------------------------------------------
-    # Return ML data + Generative AI explanation
-    # ----------------------------------------------
 
     return {
         "keyword": request.keyword,
@@ -265,17 +277,10 @@ def create_or_get_keyword(
         created_by_user_id=user_id
     )
 
-    # ----------------------------------------------
-    # Invalid keyword
-    # ----------------------------------------------
-
     if keyword_result["status"] == "Error":
         return keyword_result
 
-    # ----------------------------------------------
-    # Existing keyword
-    # ----------------------------------------------
-
+    # Existing keyword: no new pipeline execution
     if keyword_result["status"] == "Existing":
         return {
             "status": "Existing",
@@ -283,11 +288,7 @@ def create_or_get_keyword(
             "pipelineExecuted": False
         }
 
-    # ----------------------------------------------
-    # Newly created UserDefined keyword
-    # Run the complete automated pipeline
-    # ----------------------------------------------
-
+    # New keyword: execute pipeline
     if keyword_result["status"] == "Created":
 
         created_keyword = keyword_result["keyword"]
@@ -297,18 +298,64 @@ def create_or_get_keyword(
             category_id=created_keyword["categoryId"]
         )
 
+        pipeline_succeeded = (
+            pipeline_result.get("status") == "Completed"
+        )
+
         return {
             "status": "Created",
             "keyword": created_keyword,
             "pipelineExecuted": True,
+            "pipelineSucceeded": pipeline_succeeded,
             "pipeline": pipeline_result
         }
-
-    # ----------------------------------------------
-    # Unexpected state
-    # ----------------------------------------------
 
     return {
         "status": "Error",
         "message": "Unexpected keyword result."
     }
+
+# ==================================================
+# Discovery Only - Read-Only
+# ==================================================
+
+@app.post("/discovery/run")
+def discover_products(
+    category_id: int | None = None,
+    dry_run: bool = True,
+    max_candidates: int = 20
+):
+    return run_discovery(
+        category_id=category_id,
+        dry_run=dry_run,
+        max_candidates=max_candidates
+    )
+
+
+# ==================================================
+# Automatic Discovery + ML Pipeline
+# ==================================================
+
+@app.post("/discovery/analyze")
+def analyze_discovered_products(
+    category_id: int,
+    execute_pipeline: bool = False,
+    user_id: int | None = None,
+    max_candidates: int = 20,
+    max_pipeline_products: int = 3
+):
+    """
+    Automatically discover and analyze products.
+
+    execute_pipeline=False: read-only preview.
+    execute_pipeline=True: run the original ML pipeline
+    for qualified products.
+    """
+
+    return run_discovery_with_ml(
+        category_id=category_id,
+        user_id=user_id,
+        execute_pipeline=execute_pipeline,
+        max_candidates=max_candidates,
+        max_pipeline_products=max_pipeline_products
+    )

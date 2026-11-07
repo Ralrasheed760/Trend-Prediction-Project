@@ -123,3 +123,97 @@ def create_user_defined_keyword(
 
     finally:
         connection.close()
+
+def create_auto_discovered_keyword(keyword, category_id):
+    """
+    Save an automatically discovered keyword.
+    Preserve existing keywords and their original types.
+    """
+    keyword = keyword.strip()
+
+    if not keyword:
+        return {
+            "status": "Error",
+            "message": "Keyword cannot be empty."
+        }
+
+    connection = get_connection()
+
+    try:
+        cursor = connection.cursor()
+
+        # Prevent concurrent discovery requests from
+        # inserting the same keyword twice.
+        cursor.execute("SET XACT_ABORT ON")
+        cursor.execute(
+            "SET TRANSACTION ISOLATION LEVEL SERIALIZABLE"
+        )
+        cursor.execute("BEGIN TRANSACTION")
+
+        cursor.execute(
+            """
+            SELECT TOP (1)
+                keywordId,
+                keywordType,
+                status
+            FROM Keyword WITH (UPDLOCK, HOLDLOCK, TABLOCKX)
+            WHERE categoryId = ?
+              AND LOWER(keyword) = LOWER(?)
+            ORDER BY keywordId
+            """,
+            (category_id, keyword)
+        )
+
+        existing = cursor.fetchone()
+
+        if existing is not None:
+            connection.commit()
+
+            return {
+                "status": "Existing",
+                "keywordId": existing[0],
+                "keywordType": existing[1],
+                "keywordStatus": existing[2]
+            }
+
+        cursor.execute(
+            """
+            INSERT INTO Keyword
+            (
+                categoryId,
+                keyword,
+                keywordType,
+                createdByUserId,
+                status,
+                createdAt
+            )
+            OUTPUT INSERTED.keywordId
+            VALUES
+            (
+                ?,
+                ?,
+                'System',
+                NULL,
+                'Active',
+                SYSDATETIME()
+            )
+            """,
+            (category_id, keyword)
+        )
+
+        keyword_id = cursor.fetchone()[0]
+        connection.commit()
+
+        return {
+            "status": "Created",
+            "keywordId": keyword_id,
+            "keywordType": "System",
+            "keywordStatus": "Active"
+        }
+
+    except Exception:
+        connection.rollback()
+        raise
+
+    finally:
+        connection.close()
