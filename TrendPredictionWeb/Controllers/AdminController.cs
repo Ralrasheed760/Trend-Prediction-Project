@@ -13,15 +13,9 @@ public class AdminController : Controller
 
     private int CurrentUserId => int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
 
-    public async Task<IActionResult> Index()
+    public IActionResult Index()
     {
-        ViewBag.TotalUsers = await _db.Users.CountAsync();
-        ViewBag.ActiveUsers = await _db.Users.CountAsync(u => u.AccountStatus == "Active");
-        // تم إضافة Pending لتظهر ضمن الحسابات غير النشطة أو المعلقة في الداشبورد
-        ViewBag.SuspendedUsers = await _db.Users.CountAsync(u => u.AccountStatus == "Suspended" || u.AccountStatus == "Pending");
-        ViewBag.Categories = await _db.Categories.CountAsync();
-        ViewBag.Keywords = await _db.Keywords.CountAsync();
-        return View();
+        return RedirectToAction("Index", "AdminDashboard");
     }
 
     // 7.3 View Users

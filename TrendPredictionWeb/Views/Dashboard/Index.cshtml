@@ -1,6 +1,17 @@
-﻿@{
+﻿@using System.Text.Json
+@model TrendPredictionWeb.Models.ViewModels.DashboardViewModel
+@{
     ViewData["Title"] = "Dashboard";
+    var palette = new[] { "#3b3fa8", "#d9822b", "#0e8a8a", "#c2415b", "#7a5af5" };
+    const string strengthHint = "Trend Strength: how strong the trend is, out of 100.";
+    const string changeHint = "Interest Change: how interest changed. Green means rising, red means falling.";
+    const string predictionHint = "Predicted Trend: where the model expects interest to go next (Increasing, Stable or Decreasing).";
 }
+
+<style>
+    .hint-btn { color:#3b3fa8; text-decoration:none; font-size:1rem; line-height:1; vertical-align:baseline; }
+    .hint-btn:hover { color:#2f328a; }
+</style>
 
 @if (TempData["Success"] != null)
 {
@@ -11,5 +22,313 @@
     <div class="alert alert-warning">@TempData["Warning"]</div>
 }
 
-<h3>Dashboard</h3>
-<p class="text-muted">Welcome, @User.Identity?.Name. Trend charts will appear here.</p>
+<div class="mb-3">
+    <h3 class="mb-1">Welcome back, @Model.UserName!</h3>
+    @if (Model.LastVisit != null)
+    {
+        <p class="mb-1">
+            <span class="text-muted">Last visit:</span>
+            <strong>@Model.LastVisit.Value.ToString("MMM d, yyyy · h:mm tt")</strong>
+        </p>
+    }
+    <p class="text-muted mb-0">Here are the latest trends in your interest categories.</p>
+</div>
+
+@if (Model.ServiceUnavailable)
+{
+    <div class="alert alert-warning">
+        Trend data is not available right now. Please try again later.
+    </div>
+}
+else if (!Model.Categories.Any())
+{
+    <div class="alert alert-info">
+        You haven't chosen any interests yet.
+        <a asp-controller="Preferences" asp-action="Index">Choose your categories</a>
+    </div>
+}
+else
+{
+    // true when the user picked trends in at least one category
+    var anyPicks = Model.Categories.Any(x => x.HasPicks);
+
+    var barLabels = new List<string>();
+    var barOwner = new List<int>();
+    var barValues = new List<double>();
+    var barFaded = new List<bool>();
+    for (var ci = 0; ci < Model.Categories.Count; ci++)
+    {
+        foreach (var item in Model.Categories[ci].Compare)
+        {
+            barLabels.Add(item.Name ?? "");
+            barOwner.Add(ci);
+            barValues.Add(item.Score);
+            // faded when the user picked trends somewhere and this one is not his pick
+            barFaded.Add(anyPicks && !item.IsMine);
+        }
+    }
+
+    var barDatasets = Model.Categories.Select((cat, ci) => new
+    {
+        label = cat.Name,
+        backgroundColor = palette[ci % palette.Length],
+        borderRadius = 6,
+        data = barValues.Select((v, k) => barOwner[k] == ci ? (double?)v : null).ToList()
+    }).ToList();
+
+    var barJson = JsonSerializer.Serialize(new { labels = barLabels, datasets = barDatasets, faded = barFaded });
+
+    <div class="card border-0 shadow-sm mb-4">
+        <div class="card-body">
+            <div class="d-flex align-items-center gap-2 mb-3">
+                <span class="badge rounded-pill" style="background:#eef0ff;color:#3b3fa8;border:1px solid #c7cbf0;">Summary</span>
+                <h5 class="mb-0">Your Trends at a Glance</h5>
+            </div>
+            <div class="row g-3">
+                <div class="col-lg-4">
+                    <div class="rounded-3 p-3 h-100" style="background:#eef0ff;">
+                        <div class="fw-bold mb-2" style="color:#3b3fa8;">Your trends</div>
+                        <div>@Model.MySummary</div>
+                    </div>
+                </div>
+                <div class="col-lg-4">
+                    <div class="rounded-3 p-3 h-100" style="background:#f1f2f6;">
+                        <div class="fw-bold mb-2" style="color:#4a4f73;">Other trends in your categories</div>
+                        <div>@Model.OthersSummary</div>
+                    </div>
+                </div>
+                <div class="col-lg-4">
+                    <div class="rounded-3 p-3 h-100" style="background:#e6f4ea;">
+                        <div class="fw-bold mb-2 text-success">Top trend right now</div>
+                        <div>@Model.TopSummary</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-1">
+        <div>
+            <h5 class="mb-1">Your Categories and Trends</h5>
+            <div class="text-muted small">The categories and trends you chose. Tap the &#9432; icon next to a label to see what it means.</div>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            <a class="btn btn-outline-secondary btn-sm rounded-pill" asp-controller="Preferences" asp-action="Index">Edit Preferences</a>
+            <a class="btn btn-sm rounded-pill text-white" style="background:#3b3fa8;" asp-controller="Trends" asp-action="Index">View All Trends</a>
+        </div>
+    </div>
+
+    <div class="row g-3 mt-1 mb-4">
+        @for (var i = 0; i < Model.Categories.Count; i++)
+        {
+            var c = Model.Categories[i];
+            var color = palette[i % palette.Length];
+            <div class="col-12">
+                <div class="card border-0 shadow-sm h-100">
+                    <div class="card-body">
+                        <div class="d-flex align-items-center gap-2 mb-1">
+                            <span style="width:12px;height:12px;border-radius:3px;background:@color;display:inline-block;"></span>
+                            <h6 class="mb-0 fw-bold">@c.Name</h6>
+                            @if (!c.HasPicks)
+                            {
+                                <span class="badge rounded-pill" style="background:#f1f2f6;color:#4a4f73;">Suggestions</span>
+                            }
+                        </div>
+                        @if (!c.HasPicks)
+                        {
+                            <div class="text-muted small mb-3">You haven't picked specific trends here, so these are the top trends in this category.</div>
+                        }
+                        else
+                        {
+                            <div class="mb-3"></div>
+                        }
+
+                        @if (!c.Trends.Any())
+                        {
+                            <div class="text-muted">No trends in this category yet.</div>
+                        }
+                        else
+                        {
+                            <div class="d-flex align-items-center gap-2 small text-muted pb-2">
+                                <div class="flex-grow-1">Trend</div>
+                                <span style="width:135px;white-space:nowrap;text-align:right;">Trend Strength <button type="button" class="btn btn-link btn-sm p-0 ms-1 hint-btn" data-hint="@strengthHint" aria-label="What is Trend Strength?">&#9432;</button></span>
+                                <span style="width:135px;white-space:nowrap;text-align:right;">Interest Change <button type="button" class="btn btn-link btn-sm p-0 ms-1 hint-btn" data-hint="@changeHint" aria-label="What is Interest Change?">&#9432;</button></span>
+                                <span style="width:145px;white-space:nowrap;text-align:center;">Predicted Trend <button type="button" class="btn btn-link btn-sm p-0 ms-1 hint-btn" data-hint="@predictionHint" aria-label="What is Predicted Trend?">&#9432;</button></span>
+                                <span style="width:40px;"></span>
+                            </div>
+
+                            @foreach (var t in c.Trends)
+                            {
+                                var g = t.GrowthRate;
+                                var gColor = g is null || g == 0 ? "#4a4f73" : (g > 0 ? "#1b7a43" : "#b3261e");
+                                var pBg = "#f1f2f6";
+                                var pFg = "#4a4f73";
+                                if (string.Equals(t.Prediction, "Increasing", StringComparison.OrdinalIgnoreCase)) { pBg = "#e6f4ea"; pFg = "#1b7a43"; }
+                                else if (string.Equals(t.Prediction, "Decreasing", StringComparison.OrdinalIgnoreCase)) { pBg = "#fdeceb"; pFg = "#b3261e"; }
+
+                                <div class="d-flex align-items-center gap-2 py-2 border-top">
+                                    <div class="flex-grow-1 fw-semibold" style="min-width:0;">@t.Name</div>
+                                    <span class="fw-bold" style="width:135px;text-align:right;">@(((t.TrendScore ?? 0) * 100).ToString("0"))/100</span>
+                                    <span class="fw-semibold" style="width:135px;text-align:right;color:@gColor;">@(g?.ToString("+0.0;-0.0;0.0") ?? "-")%</span>
+                                    <span class="small rounded-pill py-1" style="width:145px;text-align:center;background:@pBg;color:@pFg;">@(t.Prediction ?? "-")</span>
+                                    <a style="width:40px;color:#3b3fa8;" class="small fw-semibold text-decoration-none"
+                                       asp-controller="Trends" asp-action="Details" asp-route-id="@t.TrendId">View</a>
+                                </div>
+                            }
+                        }
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+
+    <div class="mb-1">
+        <h5 class="mb-1">How Your Trends Compare</h5>
+        <div class="text-muted small">Five trends per category. Once you choose trends in any category, your trends are shown in full color and all the other trends are faded. If you haven't chosen any trends, everything is shown in full color.</div>
+    </div>
+
+    <div class="row g-3 mt-1 mb-4">
+        @for (var i = 0; i < Model.Categories.Count; i++)
+        {
+            var c = Model.Categories[i];
+            var color = palette[i % palette.Length];
+            <div class="col-md-6 col-xl-4">
+                <div class="card border-0 shadow-sm h-100">
+                    <div class="card-body">
+                        <div class="d-flex align-items-center gap-2 mb-3">
+                            <span style="width:12px;height:12px;border-radius:3px;background:@color;display:inline-block;"></span>
+                            <h6 class="mb-0 fw-bold">@c.Name</h6>
+                            @if (!c.HasPicks)
+                            {
+                                <span class="badge rounded-pill" style="background:#f1f2f6;color:#4a4f73;">Suggestions</span>
+                            }
+                        </div>
+
+                        @if (c.Compare.Count < 2)
+                        {
+                            <div class="text-muted small">Not enough other trends in this category to compare.</div>
+                        }
+                        else
+                        {
+                            @foreach (var item in c.Compare)
+                            {
+                                var faded = anyPicks && !item.IsMine;
+                                <div class="d-flex align-items-center gap-2 mb-2 small">
+                                    <div style="width:120px;" class="@(item.IsMine ? "fw-bold" : "")">
+                                        @item.Name@(item.IsMine ? " (yours)" : "")
+                                    </div>
+                                    <div class="flex-grow-1 rounded-pill" style="background:#eceef7;height:12px;">
+                                        <div class="rounded-pill"
+                                             style="width:@item.Score.ToString("0")%;height:12px;background:@color;opacity:@(faded ? ".35" : "1");"></div>
+                                    </div>
+                                    <div class="fw-bold" style="width:32px;text-align:right;">@item.Score.ToString("0")</div>
+                                </div>
+                            }
+                        }
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+
+    <div class="card border-0 shadow-sm mb-4">
+        <div class="card-body">
+            <h5 class="mb-1">Compare Your Categories and Trends</h5>
+            <div class="text-muted small mb-3">Trend Strength of the top trends in each of your categories, colored by category. Once you choose trends, the bars of trends you didn't choose are faded.</div>
+            <div id="barMessage" class="text-muted small d-none">The chart could not be loaded.</div>
+            <div style="position:relative;height:320px;">
+                <canvas id="barChart" role="img" aria-label="Bar chart comparing the Trend Strength of your trends, colored by category"></canvas>
+            </div>
+            <script type="application/json" id="barData">@Html.Raw(barJson)</script>
+        </div>
+    </div>
+}
+
+@section Scripts {
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+
+    <script>
+        // Info buttons: tap to open the explanation (iPad, phone), also works with a mouse
+        document.addEventListener('DOMContentLoaded', function () {
+            if (typeof bootstrap === 'undefined') return;
+
+            var pops = [];
+
+            document.querySelectorAll('.hint-btn').forEach(function (el) {
+                var pop = new bootstrap.Popover(el, {
+                    content: el.getAttribute('data-hint'),
+                    trigger: 'manual',
+                    placement: 'top',
+                    container: 'body'
+                });
+                pops.push(pop);
+
+                el.addEventListener('click', function (e) {
+                    e.stopPropagation();
+                    pops.forEach(function (p) { if (p !== pop) p.hide(); });
+                    pop.toggle();
+                });
+            });
+
+            // tap anywhere else closes the open explanation
+            document.addEventListener('click', function () {
+                pops.forEach(function (p) { p.hide(); });
+            });
+        });
+    </script>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', function () {
+            var canvas = document.getElementById('barChart');
+            var dataEl = document.getElementById('barData');
+            var msg = document.getElementById('barMessage');
+            if (!canvas || !dataEl) return;
+
+            if (typeof Chart === 'undefined') {
+                canvas.parentElement.classList.add('d-none');
+                msg.classList.remove('d-none');
+                return;
+            }
+
+            var data = { labels: [], datasets: [], faded: [] };
+            try { data = JSON.parse(dataEl.textContent); } catch (e) { }
+
+            // Make a bar faded when its flag in data.faded is true
+            data.datasets.forEach(function (ds) {
+                var base = ds.backgroundColor;
+                ds.backgroundColor = function (ctx) {
+                    return data.faded[ctx.dataIndex] ? base + '59' : base;
+                };
+            });
+
+            new Chart(canvas, {
+                type: 'bar',
+                data: data,
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        x: { stacked: true, grid: { display: false } },
+                        y: {
+                            stacked: true,
+                            min: 0,
+                            max: 100,
+                            title: { display: true, text: 'Trend Strength' }
+                        }
+                    },
+                    plugins: {
+                        legend: { position: 'bottom' },
+                        tooltip: {
+                            filter: function (item) { return item.parsed.y !== null; },
+                            callbacks: {
+                                label: function (item) {
+                                    return item.dataset.label + ': ' + item.parsed.y + ' / 100';
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+        });
+    </script>
+}

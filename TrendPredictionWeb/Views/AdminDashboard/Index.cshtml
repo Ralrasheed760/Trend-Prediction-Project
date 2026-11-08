@@ -1,0 +1,217 @@
+﻿@model TrendPredictionWeb.Models.ViewModels.AdminDashboardViewModel
+@{
+    ViewData["Title"] = "Admin Dashboard";
+    var palette = new[] { "#3b3fa8", "#d9822b", "#0e8a8a", "#c2415b", "#7a5af5" };
+    var maxUsers = Model.PopularCategories.Any() ? Math.Max(1, Model.PopularCategories.Max(c => c.Users)) : 1;
+
+    const string usersHint = "Registered users: everyone who has created an account. Suspended / pending accounts cannot use the system until an admin activates them.";
+    const string sourcesHint = "Data sources: the places trend data is collected from.";
+    const string notificationsHint = "Notifications sent: trend alerts the system sent to users.";
+    const string trendsHint = "Trends tracked: all trends currently stored in the system, with the categories and keywords they are built on.";
+    const string strengthHint = "Trend Strength: how strong the trend is, out of 100.";
+    const string predictionHint = "Predicted Trend: where the model expects interest to go next (Increasing, Stable or Decreasing).";
+}
+
+<style>
+    .hint-btn { color:inherit; opacity:.75; text-decoration:none; font-size:1rem; line-height:1; vertical-align:baseline; }
+    .hint-btn:hover { color:inherit; opacity:1; }
+
+    .quick-panel { background:#fff; border:1px solid #e3e5f2; border-radius:24px; padding:32px 40px; }
+    .quick-panel h5 { color:#3b3fa8; }
+    .quick-row { display:flex; justify-content:space-around; flex-wrap:wrap; gap:24px; margin-top:28px; }
+    .quick-item { display:flex; flex-direction:column; align-items:center; gap:12px; width:170px;
+                  text-decoration:none; color:#1f2350; transition:transform .15s; }
+    .quick-item:hover { transform:translateY(-4px); color:#1f2350; }
+    .quick-circle { width:96px; height:96px; border-radius:50%; display:flex; align-items:center; justify-content:center; }
+    .quick-name { font-size:15px; font-weight:700; text-align:center; }
+    .quick-sub { font-size:12.5px; color:#4a4f73; text-align:center; margin-top:-8px; }
+</style>
+
+@if (TempData["Success"] != null)
+{
+    <div class="alert alert-success">@TempData["Success"]</div>
+}
+
+@if (TempData["Error"] != null)
+{
+    <div class="alert alert-danger">@TempData["Error"]</div>
+}
+
+<div class="mb-4">
+    <h3 class="mb-1">Welcome back, @Model.AdminName!</h3>
+    <p class="text-muted mb-0">Manage system users, monitor notifications, and review data sources. Tap the &#9432; icon next to a label to see what it means.</p>
+</div>
+
+<div class="row g-3 mb-4">
+    <div class="col-md-6 col-xl-3">
+        <div class="rounded-3 p-3 h-100" style="background:#eef0ff;">
+            <div class="small fw-semibold" style="color:#3b3fa8;">Registered users <button type="button" class="btn btn-link btn-sm p-0 ms-1 hint-btn" data-hint="@usersHint" aria-label="What are registered users?">&#9432;</button></div>
+            <div class="fs-2 fw-bold">@Model.UserCount</div>
+            <div class="small" style="color:#4a4f73;">@Model.ActiveUserCount active · @Model.SuspendedUserCount suspended / pending</div>
+            <div class="small" style="color:#4a4f73;">@Model.NewUsersThisWeek joined this week</div>
+        </div>
+    </div>
+    <div class="col-md-6 col-xl-3">
+        <div class="rounded-3 p-3 h-100" style="background:#e6f4ea;">
+            <div class="small fw-semibold" style="color:#1b7a43;">Data sources <button type="button" class="btn btn-link btn-sm p-0 ms-1 hint-btn" data-hint="@sourcesHint" aria-label="What are data sources?">&#9432;</button></div>
+            <div class="fs-2 fw-bold">@Model.SourceCount</div>
+            <div class="small" style="color:#4a4f73;">@Model.ActiveSourceCount active, @(Model.SourceCount - Model.ActiveSourceCount) inactive</div>
+        </div>
+    </div>
+    <div class="col-md-6 col-xl-3">
+        <div class="rounded-3 p-3 h-100" style="background:#f1f2f6;">
+            <div class="small fw-semibold" style="color:#4a4f73;">Notifications sent <button type="button" class="btn btn-link btn-sm p-0 ms-1 hint-btn" data-hint="@notificationsHint" aria-label="What are notifications sent?">&#9432;</button></div>
+            <div class="fs-2 fw-bold">@Model.NotificationCount</div>
+            <div class="small" style="color:#4a4f73;">@Model.NotificationsLast24h in the last 24 hours</div>
+        </div>
+    </div>
+    <div class="col-md-6 col-xl-3">
+        <div class="rounded-3 p-3 h-100" style="background:#fff4e6;">
+            <div class="small fw-semibold" style="color:#a65a0f;">Trends tracked <button type="button" class="btn btn-link btn-sm p-0 ms-1 hint-btn" data-hint="@trendsHint" aria-label="What are trends tracked?">&#9432;</button></div>
+            <div class="fs-2 fw-bold">@Model.TrendCount</div>
+            <div class="small" style="color:#4a4f73;">Across @Model.CategoryCount categories</div>
+            <div class="small" style="color:#4a4f73;">@Model.KeywordCount keywords in total</div>
+        </div>
+    </div>
+</div>
+
+<div class="row g-3 mb-4">
+    <div class="col-lg-6">
+        <div class="card border-0 shadow-sm h-100">
+            <div class="card-body">
+                <h5 class="mb-1">Most Chosen Categories</h5>
+                <div class="text-muted small mb-3">How many users picked each category in their preferences.</div>
+
+                @if (!Model.PopularCategories.Any())
+                {
+                    <div class="text-muted">No preferences have been saved yet.</div>
+                }
+                else
+                {
+                    @for (var i = 0; i < Model.PopularCategories.Count; i++)
+                    {
+                        var c = Model.PopularCategories[i];
+                        var width = (int)Math.Round(c.Users * 100.0 / maxUsers);
+                        <div class="d-flex align-items-center gap-2 mb-3">
+                            <span class="fw-semibold" style="width:110px;">@c.Name</span>
+                            <div class="flex-grow-1 rounded-pill" style="background:#eceef7;height:14px;">
+                                <div class="rounded-pill" style="width:@width%;height:14px;background:@palette[i % palette.Length];"></div>
+                            </div>
+                            <span class="fw-bold text-end" style="width:36px;">@c.Users</span>
+                        </div>
+                    }
+                }
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-6">
+        <div class="card border-0 shadow-sm h-100">
+            <div class="card-body">
+                <h5 class="mb-1">Top Trends Right Now</h5>
+                <div class="text-muted small mb-3">The five strongest trends across the whole system.</div>
+
+                @if (Model.ServiceUnavailable)
+                {
+                    <div class="alert alert-warning mb-0">Trend data is not available right now.</div>
+                }
+                else if (!Model.TopTrends.Any())
+                {
+                    <div class="text-muted">No trends to show yet.</div>
+                }
+                else
+                {
+                    <div class="d-flex align-items-center gap-2 small text-muted pb-2">
+                        <div class="flex-grow-1">Trend</div>
+                        <span style="width:135px;white-space:nowrap;text-align:right;">Trend Strength <button type="button" class="btn btn-link btn-sm p-0 ms-1 hint-btn" data-hint="@strengthHint" aria-label="What is Trend Strength?">&#9432;</button></span>
+                        <span style="width:145px;white-space:nowrap;text-align:center;">Predicted Trend <button type="button" class="btn btn-link btn-sm p-0 ms-1 hint-btn" data-hint="@predictionHint" aria-label="What is Predicted Trend?">&#9432;</button></span>
+                    </div>
+                    @foreach (var t in Model.TopTrends)
+                    {
+                        var pBg = "#f1f2f6";
+                        var pFg = "#4a4f73";
+                        if (string.Equals(t.Prediction, "Increasing", StringComparison.OrdinalIgnoreCase)) { pBg = "#e6f4ea"; pFg = "#1b7a43"; }
+                        else if (string.Equals(t.Prediction, "Decreasing", StringComparison.OrdinalIgnoreCase)) { pBg = "#fdeceb"; pFg = "#b3261e"; }
+
+                        <div class="d-flex align-items-center gap-2 py-2 border-top">
+                            <div class="flex-grow-1" style="min-width:0;">
+                                <div class="fw-semibold">@t.Name</div>
+                                <div class="small text-muted">@t.Category</div>
+                            </div>
+                            <span class="fw-bold" style="width:135px;text-align:right;">@t.Score.ToString("0")/100</span>
+                            <span class="small rounded-pill py-1" style="width:145px;text-align:center;background:@pBg;color:@pFg;">@(string.IsNullOrEmpty(t.Prediction) ? "-" : t.Prediction)</span>
+                        </div>
+                    }
+                }
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="quick-panel mt-1 mb-5 pb-5">
+    <h5 class="mb-1">What You Can Manage</h5>
+    <div class="text-muted small">Your admin permissions. Click an icon to open that area.</div>
+
+    <div class="quick-row">
+        <a class="quick-item" asp-controller="Admin" asp-action="Users">
+            <div class="quick-circle" style="background:#eef0ff;">
+                <svg aria-hidden="true" width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="#3b3fa8" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.6 3.3-5.5 6.5-5.5s5.9 1.9 6.5 5.5"/><circle cx="17.5" cy="9" r="2.5"/><path d="M17 14.3c2.4.2 4.1 1.7 4.5 4.7"/></svg>
+            </div>
+            <div class="quick-name">Manage Users</div>
+        </a>
+
+        <a class="quick-item" asp-controller="AdminDataSources" asp-action="Index">
+            <div class="quick-circle" style="background:#e3f4f4;">
+                <svg aria-hidden="true" width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="#0e7373" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6"/><path d="M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/></svg>
+            </div>
+            <div class="quick-name">Data Sources and API Keys</div>
+        </a>
+
+        <a class="quick-item" asp-controller="AdminNotifications" asp-action="Index">
+            <div class="quick-circle" style="background:#fdf0e1;">
+                <svg aria-hidden="true" width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="#a85f12" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 17V11a6 6 0 0 1 12 0v6l1.5 2h-15z"/><path d="M10 21a2 2 0 0 0 4 0"/></svg>
+            </div>
+            <div class="quick-name">System Notifications</div>
+        </a>
+
+        <a class="quick-item" asp-controller="AdminKeywordReview" asp-action="Index">
+            <div class="quick-circle" style="background:#fbe9ee;">
+                <svg aria-hidden="true" width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="#b02a4c" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.3"/></svg>
+            </div>
+            <div class="quick-name">Keyword Review</div>
+            <div class="quick-sub">@Model.UserKeywordCount user-added · @Model.InactiveKeywordCount inactive</div>
+        </a>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        // Info buttons: tap to open the explanation (iPad, phone), also works with a mouse
+        document.addEventListener('DOMContentLoaded', function () {
+            if (typeof bootstrap === 'undefined') return;
+
+            var pops = [];
+
+            document.querySelectorAll('.hint-btn').forEach(function (el) {
+                var pop = new bootstrap.Popover(el, {
+                    content: el.getAttribute('data-hint'),
+                    trigger: 'manual',
+                    placement: 'top',
+                    container: 'body'
+                });
+                pops.push(pop);
+
+                el.addEventListener('click', function (e) {
+                    e.stopPropagation();
+                    pops.forEach(function (p) { if (p !== pop) p.hide(); });
+                    pop.toggle();
+                });
+            });
+
+            // tap anywhere else closes the open explanation
+            document.addEventListener('click', function () {
+                pops.forEach(function (p) { p.hide(); });
+            });
+        });
+    </script>
+}
