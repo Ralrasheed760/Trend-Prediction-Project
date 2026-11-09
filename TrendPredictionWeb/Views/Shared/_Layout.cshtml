@@ -8,6 +8,15 @@
     <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/TrendPredictionWeb.styles.css" asp-append-version="true" />
+    <style>
+            .app-bar {
+                background-color: #1a103c;
+            }
+
+            .custom-modal-header {
+                background-color: #1a103c !important;
+            }
+    </style>
 </head>
 <body>
     <header>
@@ -33,7 +42,6 @@
                             <li class="nav-item">
                                 <a class="nav-link" asp-controller="Bookmarks" asp-action="Index">Bookmarks</a>
                             </li>
-                            @* [Amshaa] Added: Reports link *@
                             <li class="nav-item">
                                 <a class="nav-link" asp-controller="Reports" asp-action="Index">Reports</a>
                             </li>
@@ -43,19 +51,13 @@
                             <li class="nav-item">
                                 @await Component.InvokeAsync("NotificationBadge")
                             </li>
-                            @if (User.IsInRole("Admin"))
-                            {
-                                <li class="nav-item">
-                                    <a class="nav-link" asp-controller="Admin" asp-action="Index">Admin</a>
-                                </li>
-                            }
                         </ul>
 
                         <div class="d-flex align-items-center gap-2">
                             <a class="btn btn-outline-light btn-sm" asp-controller="Profile" asp-action="Index">My account</a>
-                            <form asp-controller="Account" asp-action="Logout" method="post" class="d-inline">
-                                <button type="submit" class="btn btn-light btn-sm">Logout</button>
-                            </form>
+                            <button type="button" class="btn btn-light btn-sm" data-bs-toggle="modal" data-bs-target="#logoutConfirmModal">
+                                Logout
+                            </button>
                         </div>
                     }
                 </div>
@@ -75,6 +77,34 @@
         </div>
     </footer>
 
+    <div class="modal fade" id="logoutConfirmModal" tabindex="-1" aria-labelledby="logoutConfirmModalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content border-0 shadow-lg" style="border-radius: 14px; overflow: hidden;">
+                <div class="modal-header custom-modal-header text-white border-0 py-3">
+                    <h5 class="modal-title fw-bold fs-6 w-100 text-center" id="logoutConfirmModalLabel">
+                        Sign Out
+                    </h5>
+                    <button type="button" class="btn-close btn-close-white position-absolute end-0 me-3" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body p-4 text-center">
+                    <p class="text-secondary mb-3 fs-6">
+                        Are you sure you want to sign out of your account, <span class="fw-bold text-dark">"@User.Identity?.Name"</span>?
+                    </p>
+                </div>
+                <div class="modal-footer border-0 bg-light px-4 py-3 justify-content-center gap-3">
+                    <button type="button" class="btn btn-outline-secondary btn-sm px-4 rounded-pill" data-bs-dismiss="modal">
+                        Cancel
+                    </button>
+                    <form asp-controller="Account" asp-action="Logout" method="post" class="d-inline">
+                        <button type="submit" class="btn btn-danger btn-sm px-4 rounded-pill fw-bold">
+                            Sign Out
+                        </button>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <div id="google_translate_element" style="position: fixed; bottom: 20px; right: 20px; z-index: 9999; background: white; padding: 5px; border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.15);"></div>
 
     <script type="text/javascript">
@@ -83,7 +113,8 @@
                     pageLanguage: 'en',
                     includedLanguages: 'ar,en',
                     layout: google.translate.TranslateElement.InlineLayout.SIMPLE,
-                    autoDisplay: false}, 'google_translate_element');
+                    autoDisplay: false
+                }, 'google_translate_element');
             }
     </script>
     <script type="text/javascript" src="//translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>

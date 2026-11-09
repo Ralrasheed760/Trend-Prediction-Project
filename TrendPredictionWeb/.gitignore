@@ -21,6 +21,7 @@ env/
 venv/
 
 # Environment and Sensitive Settings
+appsettings.json
 appsettings.Development.json
 appsettings.Production.json
 *.local
@@ -28,3 +29,6 @@ appsettings.Production.json
 # OS generated files
 .DS_Store
 Thumbs.db
+
+# Security: Exclude EmailSender to protect email app password
+**/EmailSender.cs

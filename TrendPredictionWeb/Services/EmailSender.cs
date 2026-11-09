@@ -1,7 +1,8 @@
-﻿using System.Net;
-using System.Net.Mail;
+﻿using MailKit.Net.Smtp;
+using MailKit.Security;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
+using MimeKit;
 
 namespace TrendPredictionWeb.Services
 {
@@ -23,49 +24,37 @@ namespace TrendPredictionWeb.Services
 
         public async Task SendAsync(string to, string subject, string htmlBody)
         {
-            var host = _config["Smtp:Host"];
-            var portStr = _config["Smtp:Port"];
-            var userName = _config["Smtp:UserName"];
-            var password = _config["Smtp:Password"];
-            var fromName = _config["Smtp:FromName"] ?? "Marketing Trend Prediction";
+            var host = "smtp.gmail.com";
+            int port = 465;
+            var userName = "ShadwAlyahya4@gmail.com";
+            var password = "icuhzqfedskfxezs"; 
+            var fromName = "Bawadar";
 
-            if (string.IsNullOrEmpty(host) || string.IsNullOrEmpty(userName) || string.IsNullOrEmpty(password))
-            {
-                _logger.LogWarning("⚠️ SMTP settings are incomplete. Falling back to console log.");
-                _logger.LogInformation("\n--------------------------------------------------\n" +
-                                       "📧 [FALLBACK SIMULATOR] To: {To}\n" +
-                                       "Subject: {Subject}\n" +
-                                       "Body:\n{Body}\n" +
-                                       "--------------------------------------------------",
-                                       to, subject, htmlBody);
-                return;
-            }
+            _logger.LogInformation("🔍 Hardcoded SMTP Test -> User: '{User}' | Password Length: {Len}", userName, password.Length);
 
             try
             {
-                using var client = new SmtpClient(host, int.Parse(portStr ?? "587"))
-                {
-                    Credentials = new NetworkCredential(userName, password),
-                    EnableSsl = true
-                };
+                var message = new MimeMessage();
+                message.From.Add(new MailboxAddress(fromName, userName));
+                message.To.Add(MailboxAddress.Parse(to));
+                message.Subject = subject;
 
-                using var mailMessage = new MailMessage
-                {
-                    From = new MailAddress(userName, fromName),
-                    Subject = subject,
-                    Body = htmlBody,
-                    IsBodyHtml = true
-                };
+                var builder = new BodyBuilder { HtmlBody = htmlBody };
+                message.Body = builder.ToMessageBody();
 
-                mailMessage.To.Add(to);
+                using var client = new SmtpClient();
 
-                await client.SendMailAsync(mailMessage);
-                _logger.LogInformation("✅ Email successfully sent to {To} via Gmail SMTP.", to);
+                await client.ConnectAsync(host, port, SecureSocketOptions.SslOnConnect);
+                await client.AuthenticateAsync(userName, password);
+                await client.SendAsync(message);
+                await client.DisconnectAsync(true);
+
+                _logger.LogInformation("✅ Email successfully sent to {To} via MailKit (Hardcoded).", to);
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "❌ Failed to send real email to {To} via SMTP.", to);
-                throw; 
+                _logger.LogError(ex, "❌ Failed to send real email to {To} via MailKit.", to);
+                throw;
             }
         }
     }

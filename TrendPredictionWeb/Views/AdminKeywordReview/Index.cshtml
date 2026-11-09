@@ -20,6 +20,7 @@
         <span class="text-secondary">@Model.InactiveCount inactive</span>
     </div>
 </div>
+
 <p class="text-muted">
     Keywords added by users that passed the AI check. Deactivate a wrong keyword to hide it and block it from being added again,
     or delete it completely.
@@ -45,50 +46,55 @@
 else
 {
     <div class="table-responsive">
-    <table class="table table-striped align-middle">
-        <thead>
-            <tr>
-                <th>Keyword</th><th>Category</th><th>Added by</th><th>Date</th>
-                <th>Used by</th><th>Status</th><th></th>
-            </tr>
-        </thead>
-        <tbody>
-        @foreach (var k in Model.Items)
-        {
-            <tr>
-                <td class="fw-semibold">@k.Keyword</td>
-                <td>@k.CategoryName</td>
-                <td>@k.CreatedBy</td>
-                <td>@k.CreatedAt.ToString("yyyy-MM-dd")</td>
-                <td>@k.UsedBy user(s)</td>
-                <td>
-                    <span class="badge @(k.Status == "Active" ? "bg-success" : "bg-secondary")">@k.Status</span>
-                </td>
-                <td class="text-end">
-                    <form asp-action="ToggleStatus" method="post" class="d-inline">
-                        <input type="hidden" name="id" value="@k.KeywordId" />
-                        <input type="hidden" name="categoryId" value="@Model.CategoryId" />
-                        <input type="hidden" name="status" value="@Model.Status" />
-                        <input type="hidden" name="search" value="@Model.Search" />
-                        <input type="hidden" name="page" value="@Model.Page" />
-                        <button type="submit" class="btn btn-sm btn-outline-warning">
-                            @(k.Status == "Active" ? "Deactivate" : "Activate")
-                        </button>
-                    </form>
-                    <form asp-action="Delete" method="post" class="d-inline"
-                          onsubmit="return confirm('Delete this keyword and remove it from users preferences?');">
-                        <input type="hidden" name="id" value="@k.KeywordId" />
-                        <input type="hidden" name="categoryId" value="@Model.CategoryId" />
-                        <input type="hidden" name="status" value="@Model.Status" />
-                        <input type="hidden" name="search" value="@Model.Search" />
-                        <input type="hidden" name="page" value="@Model.Page" />
-                        <button type="submit" class="btn btn-sm btn-outline-danger">Delete</button>
-                    </form>
-                </td>
-            </tr>
-        }
-        </tbody>
-    </table>
+        <table class="table table-striped align-middle">
+            <thead>
+                <tr>
+                    <th>Keyword</th>
+                    <th>Category</th>
+                    <th>Added by</th>
+                    <th>Date</th>
+                    <th>Used by</th>
+                    <th>Status</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var k in Model.Items)
+                {
+                    <tr>
+                        <td class="fw-semibold">@k.Keyword</td>
+                        <td>@k.CategoryName</td>
+                        <td>@k.CreatedBy</td>
+                        <td>@k.CreatedAt.ToString("yyyy-MM-dd")</td>
+                        <td>@k.UsedBy user(s)</td>
+                        <td>
+                            <span class="badge @(k.Status == "Active" ? "bg-success" : "bg-secondary")">@k.Status</span>
+                        </td>
+                        <td class="text-end">
+                            <form asp-action="ToggleStatus" method="post" class="d-inline">
+                                <input type="hidden" name="id" value="@k.KeywordId" />
+                                <input type="hidden" name="categoryId" value="@Model.CategoryId" />
+                                <input type="hidden" name="status" value="@Model.Status" />
+                                <input type="hidden" name="search" value="@Model.Search" />
+                                <input type="hidden" name="page" value="@Model.Page" />
+                                <button type="submit" class="btn btn-sm btn-outline-warning">
+                                    @(k.Status == "Active" ? "Deactivate" : "Activate")
+                                </button>
+                            </form>
+                            <form asp-action="Delete" method="post" class="d-inline"
+                                  onsubmit="return confirm('Delete this keyword and remove it from users preferences?');">
+                                <input type="hidden" name="id" value="@k.KeywordId" />
+                                <input type="hidden" name="categoryId" value="@Model.CategoryId" />
+                                <input type="hidden" name="status" value="@Model.Status" />
+                                <input type="hidden" name="search" value="@Model.Search" />
+                                <input type="hidden" name="page" value="@Model.Page" />
+                                <button type="submit" class="btn btn-sm btn-outline-danger">Delete</button>
+                            </form>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
     </div>
 }
 
@@ -109,4 +115,6 @@ else
     </nav>
 }
 
-<a asp-controller="Admin" asp-action="Index" class="btn btn-link">Back to dashboard</a>
+<div class="mt-4 mb-5" style="position: relative; z-index: 10;">
+    <a asp-controller="Admin" asp-action="Index" class="btn btn-outline-secondary rounded-pill px-4">← Back to dashboard</a>
+</div>
