@@ -10,6 +10,17 @@ public class DashboardViewModel
     public string MySummary { get; set; } = "";
     public string OthersSummary { get; set; } = "";
     public string TopSummary { get; set; } = "";
+
+    // Short summary data (names only) for the three boxes at the top of the dashboard
+    public List<string> MyRising { get; set; } = new();
+    public List<string> MyStable { get; set; } = new();
+    public List<string> MyFalling { get; set; } = new();
+    public List<string> OthersRising { get; set; } = new();
+    public List<string> OthersFalling { get; set; } = new();
+    public string TopName { get; set; } = "";
+    public string TopCategory { get; set; } = "";
+    public string TopStrength { get; set; } = "";
+
     public List<DashboardCategory> Categories { get; set; } = new();
 
     public int MatchingCount => Categories.Sum(c => c.Trends.Count);

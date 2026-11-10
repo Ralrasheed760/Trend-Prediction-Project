@@ -259,6 +259,26 @@ public class DashboardController : Controller
 
             model.TopSummary = text;
         }
+
+        // ---- Short summary for the three boxes (names only) ----
+        List<string> NamesOf(IEnumerable<TrendDto> list) =>
+            list.Select(t => t.Name ?? "").ToList();
+
+        model.MyRising = NamesOf(mine.Where(t => Is(t, "Increasing")));
+        model.MyStable = NamesOf(mine.Where(t => Is(t, "Stable")));
+        model.MyFalling = NamesOf(mine.Where(t => Is(t, "Decreasing")));
+
+        model.OthersRising = NamesOf(others.Where(t => Is(t, "Increasing"))
+                                           .OrderByDescending(t => t.TrendScore ?? 0).Take(2));
+        model.OthersFalling = NamesOf(others.Where(t => Is(t, "Decreasing"))
+                                            .OrderBy(t => t.GrowthRate ?? 0).Take(1));
+
+        if (globalBest != null)
+        {
+            model.TopName = globalBest.Value.Trend.Name ?? "";
+            model.TopCategory = globalBest.Value.Category;
+            model.TopStrength = Strength(globalBest.Value.Trend);
+        }
     }
 
     private async Task<DateTime?> GetLastVisitAsync(int userId, CancellationToken ct)

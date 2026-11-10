@@ -9,8 +9,17 @@
 }
 
 <style>
-    .hint-btn { color:#3b3fa8; text-decoration:none; font-size:1rem; line-height:1; vertical-align:baseline; }
-    .hint-btn:hover { color:#2f328a; }
+    .hint-btn {
+        color: #3b3fa8;
+        text-decoration: none;
+        font-size: 1rem;
+        line-height: 1;
+        vertical-align: baseline;
+    }
+
+        .hint-btn:hover {
+            color: #2f328a;
+        }
 </style>
 
 @if (TempData["Success"] != null)
@@ -88,19 +97,85 @@ else
                 <div class="col-lg-4">
                     <div class="rounded-3 p-3 h-100" style="background:#eef0ff;">
                         <div class="fw-bold mb-2" style="color:#3b3fa8;">Your trends</div>
-                        <div>@Model.MySummary</div>
+                        @if (!Model.MyRising.Any() && !Model.MyStable.Any() && !Model.MyFalling.Any())
+                        {
+                            <div>Pick some keywords in your preferences.</div>
+                        }
+                        else
+                        {
+                            var myGroups = new[]
+                            {
+                                (Label: "Rising",  Icon: "&#9650;", Color: "#1b7a43", Items: Model.MyRising),
+                                (Label: "Stable",  Icon: "&#9679;", Color: "#4a4f73", Items: Model.MyStable),
+                                (Label: "Falling", Icon: "&#9660;", Color: "#b3261e", Items: Model.MyFalling)
+                            };
+
+                            @foreach (var grp in myGroups)
+                            {
+                                <div class="fw-bold" style="color:@grp.Color;">@Html.Raw(grp.Icon) @grp.Label</div>
+                                @if (!grp.Items.Any())
+                                {
+                                    <div class="text-muted small ms-3 mb-1">—</div>
+                                }
+                                else
+                                {
+                                    <ul class="mb-1 ps-4">
+                                        @foreach (var n in grp.Items.Take(3))
+                                        {
+                                            <li>@n</li>
+                                        }
+                                        @if (grp.Items.Count > 3)
+                                        {
+                                            <li class="text-muted">+@(grp.Items.Count - 3) more</li>
+                                        }
+                                    </ul>
+                                }
+                            }
+                        }
                     </div>
                 </div>
                 <div class="col-lg-4">
                     <div class="rounded-3 p-3 h-100" style="background:#f1f2f6;">
                         <div class="fw-bold mb-2" style="color:#4a4f73;">Other trends in your categories</div>
-                        <div>@Model.OthersSummary</div>
+                        @{
+                            var otherGroups = new[]
+                            {
+                                (Label: "Rising",  Icon: "&#9650;", Color: "#1b7a43", Items: Model.OthersRising),
+                                (Label: "Falling", Icon: "&#9660;", Color: "#b3261e", Items: Model.OthersFalling)
+                            };
+                        }
+                        @foreach (var grp in otherGroups)
+                        {
+                            <div class="fw-bold" style="color:@grp.Color;">@Html.Raw(grp.Icon) @grp.Label</div>
+                            @if (!grp.Items.Any())
+                            {
+                                <div class="text-muted small ms-3 mb-1">—</div>
+                            }
+                            else
+                            {
+                                <ul class="mb-1 ps-4">
+                                    @foreach (var n in grp.Items.Take(3))
+                                    {
+                                        <li>@n</li>
+                                    }
+                                </ul>
+                            }
+                        }
                     </div>
                 </div>
                 <div class="col-lg-4">
                     <div class="rounded-3 p-3 h-100" style="background:#e6f4ea;">
                         <div class="fw-bold mb-2 text-success">Top trend right now</div>
-                        <div>@Model.TopSummary</div>
+                        @if (string.IsNullOrEmpty(Model.TopName))
+                        {
+                            <div>No trends to rank yet.</div>
+                        }
+                        else
+                        {
+                            <div>Trend: <b style="color:#6d28d9;">@Model.TopName</b></div>
+                            <div>Category: <b>@Model.TopCategory</b></div>
+                            <div>Trend Strength: <b style="color:#198754;">@Model.TopStrength/100</b></div>
+                        }
                     </div>
                 </div>
             </div>
