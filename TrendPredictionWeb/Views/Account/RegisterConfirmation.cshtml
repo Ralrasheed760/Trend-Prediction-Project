@@ -1,25 +1,27 @@
 ﻿@{
     ViewData["Title"] = "Check your email";
-    Layout = "_AuthLayout";
+    ViewData["AuthTitle"] = "Check your Email";
+    Layout = "_AuthStageLayout";
     var email = ViewData["Email"] as string;
     var sent = ViewData["EmailSent"] is bool b && b;
 }
 
-<h5 class="text-center mb-3">Check your email</h5>
-
 @if (sent)
 {
-    <div class="alert alert-success">
+    <div class="auth-msg auth-msg-ok">
         We sent a confirmation link to <strong>@email</strong>. Click it to activate your account.
     </div>
 }
 else
 {
-    <div class="alert alert-warning">
+    <div class="auth-msg auth-msg-warn">
         Your account was created, but we could not send the email to <strong>@email</strong>.
         Use the button below to try again later.
     </div>
 }
 
-<a asp-action="ResendConfirmation" class="btn btn-outline-primary w-100 mb-2">Resend confirmation email</a>
-<a asp-action="Login" class="btn btn-link w-100">Back to login</a>
+<a asp-action="ResendConfirmation" class="auth-btn auth-btn-secondary">Resend confirmation email</a>
+
+<div class="auth-links auth-links-center">
+    <a asp-action="Login">Back to login</a>
+</div>

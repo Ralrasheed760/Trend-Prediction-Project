@@ -1,47 +1,49 @@
 ﻿@model TrendPredictionWeb.Models.ViewModels.LoginViewModel
 @{
     ViewData["Title"] = "Login";
-    Layout = "_AuthLayout";
+    ViewData["AuthTitle"] = "Log In to Bawadar";
+    Layout = "_AuthStageLayout";
 }
 
 @if (TempData["Success"] != null)
 {
-    <div class="alert alert-success">@TempData["Success"]</div>
+    <div class="auth-alert">@TempData["Success"]</div>
 }
 
 <form asp-action="Login" asp-route-returnUrl="@ViewData["ReturnUrl"]" method="post">
-    <div asp-validation-summary="ModelOnly" class="text-danger"></div>
+    <div asp-validation-summary="ModelOnly" class="auth-summary"></div>
 
-    <div class="mb-3">
-        <label asp-for="Email" class="form-label"></label>
-        <input asp-for="Email" class="form-control" />
-        <span asp-validation-for="Email" class="text-danger"></span>
+    <div class="auth-field">
+        <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="8" r="4" /><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7" /></svg>
+        <input asp-for="Email" class="auth-input" placeholder="Email" autocomplete="username" />
+    </div>
+    <span asp-validation-for="Email" class="auth-err"></span>
+
+    <div class="auth-field">
+        <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg>
+        <input asp-for="Password" type="password" class="auth-input" placeholder="Password" autocomplete="current-password" />
+    </div>
+    <span asp-validation-for="Password" class="auth-err"></span>
+
+    <div class="auth-remember">
+        <input asp-for="RememberMe" />
+        <label asp-for="RememberMe"></label>
     </div>
 
-    <div class="mb-3">
-        <label asp-for="Password" class="form-label"></label>
-        <input asp-for="Password" type="password" class="form-control" />
-        <span asp-validation-for="Password" class="text-danger"></span>
-    </div>
+    <button type="submit" class="auth-btn">
+        Log In
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
+    </button>
 
-    <div class="d-flex justify-content-between align-items-center mb-3">
-        <div class="form-check mb-0">
-            <input asp-for="RememberMe" class="form-check-input" />
-            <label asp-for="RememberMe" class="form-check-label"></label>
-        </div>
-        <div>
-            <a asp-action="ForgotPassword" class="text-decoration-none small">Forgot password?</a>
-        </div>
+    <div class="auth-links">
+        <a asp-action="ForgotPassword">Forgot Password?</a>
+        <a asp-action="Register">Create an Account</a>
     </div>
-
-    <button type="submit" class="btn btn-primary w-100">Login</button>
 
     @if (ViewData["ShowResend"] != null)
     {
-        <div class="text-center mt-2">
-            <a asp-action="ResendConfirmation" class="text-decoration-none">Resend confirmation email</a>
+        <div class="auth-resend">
+            <a asp-action="ResendConfirmation">Resend confirmation email</a>
         </div>
     }
-
-    <p class="text-center mt-3 mb-0">No account? <a asp-action="Register">Register</a></p>
 </form>

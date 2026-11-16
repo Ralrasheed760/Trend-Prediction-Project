@@ -1,18 +1,25 @@
 ﻿@model TrendPredictionWeb.Models.ViewModels.ResendConfirmationViewModel
 @{
     ViewData["Title"] = "Resend confirmation";
-    Layout = "_AuthLayout";
+    ViewData["AuthTitle"] = "Resend Confirmation";
+    Layout = "_AuthStageLayout";
 }
 
-<h5 class="text-center mb-3">Resend confirmation email</h5>
-
 <form asp-action="ResendConfirmation" method="post">
-    <div asp-validation-summary="ModelOnly" class="text-danger"></div>
-    <div class="mb-3">
-        <label asp-for="Email" class="form-label"></label>
-        <input asp-for="Email" class="form-control" />
-        <span asp-validation-for="Email" class="text-danger"></span>
+    <div asp-validation-summary="ModelOnly" class="auth-summary"></div>
+
+    <div class="auth-field">
+        <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2.5" /><path d="M3.5 7.5l8.5 6 8.5-6" /></svg>
+        <input asp-for="Email" class="auth-input" placeholder="Email" autocomplete="username" />
     </div>
-    <button type="submit" class="btn btn-primary w-100">Send link</button>
-    <p class="text-center mt-3 mb-0"><a asp-action="Login">Back to login</a></p>
+    <span asp-validation-for="Email" class="auth-err"></span>
+
+    <button type="submit" class="auth-btn">
+        Send link
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
+    </button>
+
+    <div class="auth-links auth-links-center">
+        <a asp-action="Login">Back to login</a>
+    </div>
 </form>
