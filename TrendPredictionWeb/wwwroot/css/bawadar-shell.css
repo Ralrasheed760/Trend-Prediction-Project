@@ -2189,3 +2189,7 @@ html, body {
     padding-left: 20px !important;
     padding-right: 20px !important;
 }
+.form-floating > .form-control::placeholder,
+:root[data-theme="dark"] .form-floating > .form-control::placeholder {
+    color: transparent !important;
+}
