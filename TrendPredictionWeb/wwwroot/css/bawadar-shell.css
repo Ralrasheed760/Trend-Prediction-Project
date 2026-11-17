@@ -2128,3 +2128,64 @@ html.translated-rtl .bw-name-ar {
 :root[data-theme="dark"] .td-meta .td-cat {
     color: #c4b5fd !important
 }
+/* ===================== NEW (end of file) ===================== */
+
+/* 1) Header: solid background so nothing shows through it */
+.bw-header {
+    background: #0f172a !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important
+}
+
+/* 2) Dark mode: Bookmarked button in Details = violet instead of gold */
+:root[data-theme="dark"] .td-saved-btn,
+:root[data-theme="dark"] .td-saved-btn:hover {
+    background: rgba(139,92,246,.18) !important;
+    border: 1px solid rgba(168,85,247,.6) !important;
+    color: #c4b5fd !important;
+    box-shadow: 0 0 10px rgba(168,85,247,.3) !important
+}
+
+/* 3) Dark mode: saved star on Trends cards = violet instead of gold */
+:root[data-theme="dark"] .trend-card form[action*="Remove"] .btn {
+    color: #c4b5fd !important;
+    border-color: rgba(168,85,247,.6) !important;
+    box-shadow: 0 0 10px rgba(168,85,247,.35) !important
+}
+.bw-header {
+    position: -webkit-sticky !important;
+    position: sticky !important;
+    top: 0;
+}
+
+html, body {
+    overflow-x: clip;
+}
+/* FIX 2: "Sign Out" title was dark-on-dark in Light mode */
+:root .custom-modal-header,
+:root .custom-modal-header .modal-title,
+:root:not([data-theme="dark"]) .custom-modal-header .modal-title,
+:root:not([data-theme="dark"]) #logoutConfirmModalLabel {
+    color: #ffffff !important;
+}
+/* Preferences: help box (?) in LIGHT mode = light lavender instead of dark navy */
+:root:not([data-theme="dark"]) .help-pop {
+    background: #eef0ff !important;
+    color: #1f2430 !important;
+    border: 1px solid #c7cbf0 !important;
+    box-shadow: 0 10px 30px rgba(59, 63, 168, 0.18) !important;
+}
+
+    :root:not([data-theme="dark"]) .help-pop strong {
+        color: #3b3fa8 !important;
+    }
+/* Preferences: help box headings in DARK mode (was yellow) */
+:root[data-theme="dark"] .help-pop strong {
+    color: #c4b5fd !important;
+}
+/* Preferences: save bar with rounded corners like the summary box */
+.save-bar {
+    border-radius: 14px !important;
+    padding-left: 20px !important;
+    padding-right: 20px !important;
+}

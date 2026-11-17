@@ -46,6 +46,7 @@
             }
         </div>
     </header>
+    
 
     @if (User.Identity?.IsAuthenticated == true)
     {
@@ -96,7 +97,7 @@
         <div class="modal-dialog modal-dialog-centered">
             <div class="modal-content border-0 shadow-lg" style="border-radius: 14px; overflow: hidden;">
                 <div class="modal-header custom-modal-header text-white border-0 py-3" style="background-color:#0F172A;">
-                    <h5 class="modal-title fw-bold fs-6 w-100 text-center" id="logoutConfirmModalLabel">
+                    <h5 class="modal-title fw-bold fs-6 w-100 text-center text-white" id="logoutConfirmModalLabel">
                         Sign Out
                     </h5>
                     <button type="button" class="btn-close btn-close-white position-absolute end-0 me-3" data-bs-dismiss="modal" aria-label="Close"></button>
@@ -134,6 +135,17 @@
 
     <script src="~/lib/jquery/dist/jquery.min.js"></script>
     <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+
+    @* ===== NEW: all info (i) popovers open next to their icon, fixed to the screen ===== *@
+    <script>
+            if (window.bootstrap && bootstrap.Popover) {
+                Object.assign(bootstrap.Popover.Default, {
+                    container: 'body',
+                    popperConfig: { strategy: 'fixed' }
+                });
+            }
+    </script>
+
     <script src="~/js/site.js" asp-append-version="true"></script>
     <script src="~/js/bawadar-shell.js" asp-append-version="true"></script>
     @await RenderSectionAsync("Scripts", required: false)
