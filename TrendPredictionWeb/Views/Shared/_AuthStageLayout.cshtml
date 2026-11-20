@@ -25,17 +25,17 @@
     <div class="auth-stage">
         <div class="auth-brand">
             <img class="auth-icon" src="~/images/auth/icon.png" alt="Bawadar" />
-            <div class="auth-wordmark notranslate" translate="no" dir="ltr"><span class="wm-en">Bawadar</span><span class="wm-ar" dir="rtl">بوادر</span></div>
+            <div class="auth-wordmark notranslate" translate="no" dir="ltr"><span class="wm-en">Bawader</span><span class="wm-ar" dir="rtl">بوادر</span></div>
             <div class="auth-tagline notranslate" translate="no" dir="ltr"><span>Predictive Analytics Platform</span><i>|</i><span dir="rtl">منصة التحليلات التنبؤية</span></div>
         </div>
 
         <div class="auth-content">
             <main class="auth-card">
                 @{
-                    // "Bawadar" inside the title is shown as Bawadar / بوادر and is never touched by Google Translate
+                    // "Bawadar" inside the title is shown as Bawader / بوادر and is never touched by Google Translate
                     var authTitle = (ViewData["AuthTitle"] ?? "Welcome to Bawadar").ToString();
                     var authTitleHtml = System.Net.WebUtility.HtmlEncode(authTitle).Replace("Bawadar",
-                        "<span class=\"nm-en notranslate\" translate=\"no\">Bawadar</span><span class=\"nm-ar notranslate\" translate=\"no\">بوادر</span>");
+                        "<span class=\"nm-en notranslate\" translate=\"no\">Bawader</span><span class=\"nm-ar notranslate\" translate=\"no\">بوادر</span>");
                 }
                 <h1 class="auth-title">@Html.Raw(authTitleHtml)</h1>
                 @RenderBody()
