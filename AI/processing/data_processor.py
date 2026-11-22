@@ -1,3 +1,4 @@
+
 import json
 
 from database.raw_data_repository import get_unprocessed_raw_data
@@ -10,8 +11,16 @@ from processing.sentiment_analyzer import analyze_sentiment
 from processing.relevance_analyzer import calculate_relevance
 
 
-def process_raw_data(limit=50):
-    rows = get_unprocessed_raw_data(limit)
+def process_raw_data(
+    limit=50,
+    keyword=None,
+    category_id=None
+):
+    rows = get_unprocessed_raw_data(
+        limit=limit,
+        keyword=keyword,
+        category_id=category_id
+    )
 
     processed_count = 0
     skipped_count = 0
@@ -21,9 +30,6 @@ def process_raw_data(limit=50):
         text_content = row.textContent
         raw_payload = row.rawPayload
 
-        # ------------------------------------------
-        # 1. Read the keyword used during collection
-        # ------------------------------------------
         try:
             payload = json.loads(raw_payload) if raw_payload else {}
         except (json.JSONDecodeError, TypeError):
@@ -39,9 +45,6 @@ def process_raw_data(limit=50):
             skipped_count += 1
             continue
 
-        # ------------------------------------------
-        # 2. Clean the raw text
-        # ------------------------------------------
         cleaned_text = clean_text(text_content)
 
         if not cleaned_text:
@@ -52,14 +55,8 @@ def process_raw_data(limit=50):
             skipped_count += 1
             continue
 
-        # ------------------------------------------
-        # 3. NLP analysis
-        # ------------------------------------------
         nlp_tokens = analyze_text(cleaned_text)
 
-        # ------------------------------------------
-        # 4. Keyword extraction
-        # ------------------------------------------
         extracted_keywords = extract_keywords(cleaned_text)
 
         keywords_json = json.dumps(
@@ -67,25 +64,16 @@ def process_raw_data(limit=50):
             ensure_ascii=False
         )
 
-        # ------------------------------------------
-        # 5. Sentiment analysis
-        # ------------------------------------------
         sentiment_result = analyze_sentiment(cleaned_text)
 
         sentiment_label = sentiment_result["label"]
         sentiment_score = sentiment_result["score"]
 
-        # ------------------------------------------
-        # 6. Semantic relevance
-        # ------------------------------------------
         relevance_score = calculate_relevance(
             cleaned_text,
             topic
         )
 
-        # ------------------------------------------
-        # 7. Save to ProcessedData
-        # ------------------------------------------
         save_processed_data(
             raw_data_id=raw_data_id,
             clean_text=cleaned_text,
@@ -112,10 +100,19 @@ def process_raw_data(limit=50):
     }
 
 
-def process_all_raw_data(batch_size=50):
+def process_all_raw_data(
+    batch_size=50,
+    keyword=None,
+    category_id=None
+):
     """
-    Process all RawData records that do not yet
-    have a corresponding ProcessedData record.
+    Process unprocessed RawData records.
+
+    When keyword and category_id are provided,
+    only matching records are processed.
+
+    Without filters, all unprocessed records
+    remain eligible for processing.
     """
 
     total_processed = 0
@@ -123,24 +120,20 @@ def process_all_raw_data(batch_size=50):
 
     while True:
         result = process_raw_data(
-            limit=batch_size
+            limit=batch_size,
+            keyword=keyword,
+            category_id=category_id
         )
 
         total_processed += result["processed"]
         total_skipped += result["skipped"]
 
-        # No unprocessed records were returned.
         if result["remaining_in_batch"] == 0:
             break
 
-        # The last batch contained fewer records
-        # than the requested batch size.
         if result["remaining_in_batch"] < batch_size:
             break
 
-        # Safety: if a complete batch was returned
-        # but nothing could be processed, stop to
-        # avoid an endless loop.
         if result["processed"] == 0:
             break
 

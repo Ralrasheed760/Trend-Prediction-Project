@@ -1,3 +1,4 @@
+
 import json
 from datetime import datetime, timezone
 
@@ -75,7 +76,11 @@ def save_raw_data(
         connection.close()
 
 
-def get_unprocessed_raw_data(limit=5):
+def get_unprocessed_raw_data(
+    limit=5,
+    keyword=None,
+    category_id=None
+):
     connection = get_connection()
 
     try:
@@ -97,10 +102,27 @@ def get_unprocessed_raw_data(limit=5):
               FROM ProcessedData p
               WHERE p.rawDataId = r.rawDataId
           )
+        """
+
+        params = [limit]
+
+        if keyword is not None:
+            query += """
+              AND JSON_VALUE(r.rawPayload, '$.keyword') = ?
+            """
+            params.append(keyword)
+
+        if category_id is not None:
+            query += """
+              AND r.categoryId = ?
+            """
+            params.append(category_id)
+
+        query += """
         ORDER BY r.collectedAt ASC
         """
 
-        cursor.execute(query, limit)
+        cursor.execute(query, *params)
 
         rows = cursor.fetchall()
 
