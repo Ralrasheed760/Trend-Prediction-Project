@@ -1,0 +1,6 @@
+<Solution>
+  <Project Path="../../../../../../LASTtrendPrediction/AI/TrendPredictionAI.pyproj" Type="888888a0-9f3d-457c-b088-3a5042f75d52" Id="0fdfe074-7170-493e-8719-517be76ad869">
+    <Build Project="false" />
+  </Project>
+  <Project Path="../../../../../../LASTtrendPrediction/TrendPredictionWeb/TrendPredictionWeb.csproj" />
+</Solution>
