@@ -43,7 +43,6 @@ namespace TrendPredictionWeb.Controllers
 
         private bool EmailConfirmationEnabled => _config.GetValue("EmailConfirmation:Enabled", false);
 
-        // دالة مساعدة لبناء الروابط بقراءة النطاق الحالي تلقائياً (سواء محلياً أو عبر ngrok)
         private string BuildLink(string action, object values)
         {
             var path = Url.Action(action, "Account", values)!;
@@ -53,7 +52,6 @@ namespace TrendPredictionWeb.Controllers
                 : baseUrl.TrimEnd('/') + path;
         }
 
-        // ---------- Register (1.1 - 1.4) ----------
         [HttpGet]
         public IActionResult Register() =>
             User.Identity?.IsAuthenticated == true ? RedirectToAction("Index", "Home") : View();
@@ -72,7 +70,7 @@ namespace TrendPredictionWeb.Controllers
 
             var user = new AppUser
             {
-                FullName = model.FullName.Trim(),
+                FullName = FullNameRules.Normalize(model.FullName),
                 Email = email,
                 AccountStatus = EmailConfirmationEnabled ? "Pending" : "Active",
                 CreatedAt = DateTime.Now
@@ -105,7 +103,6 @@ namespace TrendPredictionWeb.Controllers
             return View();
         }
 
-        // ---------- Email confirmation ----------
         [HttpGet]
         public async Task<IActionResult> ConfirmEmail(string? token)
         {
@@ -144,7 +141,53 @@ namespace TrendPredictionWeb.Controllers
             return RedirectToAction(nameof(Login));
         }
 
-        // ---------- Login (1.5 - 1.8) ----------
+        [HttpGet]
+        public async Task<IActionResult> ConfirmEmailChange(string? token)
+        {
+            if (string.IsNullOrEmpty(token) || !_tokens.TryReadEmailChange(token, out var userId, out var oldEmail, out var newEmail))
+                return View("ConfirmEmailResult", "invalid");
+
+            var user = await _db.Users.FirstOrDefaultAsync(u => u.UserId == userId);
+            if (user == null || !string.Equals(user.Email, oldEmail, StringComparison.OrdinalIgnoreCase))
+                return View("ConfirmEmailResult", "invalid");
+
+            if (await _db.Users.AnyAsync(u => u.Email == newEmail && u.UserId != user.UserId))
+                return View("ConfirmEmailResult", "invalid");
+
+            user.Email = newEmail;
+            try
+            {
+                await _db.SaveChangesAsync();
+            }
+            catch (DbUpdateException)
+            {
+                return View("ConfirmEmailResult", "invalid");
+            }
+
+            var signedInAsSameUser = User.Identity?.IsAuthenticated == true
+                && User.FindFirstValue(ClaimTypes.NameIdentifier) == user.UserId.ToString();
+
+            if (signedInAsSameUser)
+            {
+                var claims = new List<Claim>
+                {
+                    new(ClaimTypes.NameIdentifier, user.UserId.ToString()),
+                    new(ClaimTypes.Name, user.FullName),
+                    new(ClaimTypes.Email, user.Email),
+                    new(ClaimTypes.Role, User.IsInRole("Admin") ? "Admin" : "User")
+                };
+                var identity = new ClaimsIdentity(claims, CookieAuthenticationDefaults.AuthenticationScheme);
+                var current = await HttpContext.AuthenticateAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+                await HttpContext.SignInAsync(
+                    CookieAuthenticationDefaults.AuthenticationScheme,
+                    new ClaimsPrincipal(identity),
+                    current.Properties);
+            }
+
+            TempData["Success"] = "Your email address has been updated.";
+            return signedInAsSameUser ? RedirectToAction("Index", "Profile") : RedirectToAction(nameof(Login));
+        }
+
         [HttpGet]
         public IActionResult Login(string? returnUrl = null)
         {
@@ -229,7 +272,7 @@ namespace TrendPredictionWeb.Controllers
 
             if (user != null)
             {
-                var token = _tokens.Create(user.UserId, user.Email);
+                var token = _tokens.CreateReset(user.UserId, user.Email, user.PasswordHash);
                 var resetLink = BuildLink(nameof(ResetPassword), new { token });
 
                 if (_env.IsDevelopment())
@@ -245,7 +288,7 @@ namespace TrendPredictionWeb.Controllers
                     $"<p>Hello {WebUtility.HtmlEncode(user.FullName)},</p>" +
                     "<p>Please click the link below to reset your password:</p>" +
                     $"<p><a href=\"{WebUtility.HtmlEncode(resetLink)}\">Reset Password</a></p>" +
-                    $"<p>This link expires in {_tokens.LifetimeHours:0.#} hours. If you did not request this, ignore this email.</p>";
+                    $"<p>This link expires in {_tokens.ResetLifetimeHours:0.#} hours. If you did not request this, ignore this email.</p>";
 
                 try
                 {
@@ -263,9 +306,15 @@ namespace TrendPredictionWeb.Controllers
 
         // ---------- Reset Password ----------
         [HttpGet]
-        public IActionResult ResetPassword(string? token)
+        public async Task<IActionResult> ResetPassword(string? token)
         {
-            if (string.IsNullOrEmpty(token) || !_tokens.TryRead(token, out var userId, out var email))
+            if (string.IsNullOrEmpty(token) || !_tokens.TryReadReset(token, out var userId, out var email, out var stamp))
+                return View("ResetPasswordResult", "invalid");
+
+            var user = await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.UserId == userId);
+            if (user == null
+                || !string.Equals(user.Email, email, StringComparison.OrdinalIgnoreCase)
+                || !_tokens.MatchesStamp(user.PasswordHash, stamp))
                 return View("ResetPasswordResult", "invalid");
 
             return View(new ResetPasswordViewModel { Token = token, Email = email });
@@ -276,11 +325,13 @@ namespace TrendPredictionWeb.Controllers
         {
             if (!ModelState.IsValid) return View(model);
 
-            if (string.IsNullOrEmpty(model.Token) || !_tokens.TryRead(model.Token, out var userId, out var email))
+            if (string.IsNullOrEmpty(model.Token) || !_tokens.TryReadReset(model.Token, out var userId, out var email, out var stamp))
                 return View("ResetPasswordResult", "invalid");
 
             var user = await _db.Users.FirstOrDefaultAsync(u => u.UserId == userId);
-            if (user == null || !string.Equals(user.Email, email, StringComparison.OrdinalIgnoreCase))
+            if (user == null
+                || !string.Equals(user.Email, email, StringComparison.OrdinalIgnoreCase)
+                || !_tokens.MatchesStamp(user.PasswordHash, stamp))
                 return View("ResetPasswordResult", "invalid");
 
             user.PasswordHash = _hasher.HashPassword(user, model.Password);

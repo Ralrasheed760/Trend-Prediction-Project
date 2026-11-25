@@ -1,4 +1,5 @@
-﻿using Microsoft.EntityFrameworkCore;
+﻿using System.Diagnostics;
+using Microsoft.EntityFrameworkCore;
 using TrendPredictionWeb.Models;
 using TrendPredictionWeb.Models.FastApi;
 
@@ -10,6 +11,9 @@ public class TrendRefreshService : BackgroundService
     private readonly KeywordRefresher _refresher;
     private readonly IConfiguration _config;
     private readonly ILogger<TrendRefreshService> _logger;
+
+    private sealed record CycleResult(
+        int CategoryId, string Name, RefreshOutcome Outcome, TimeSpan Duration, int Notifications);
 
     public TrendRefreshService(
         IServiceScopeFactory scopeFactory,
@@ -61,17 +65,25 @@ public class TrendRefreshService : BackgroundService
         }
     }
 
+    // The daily cycle refreshes keywords that ALREADY have a trend.
+    // Keywords without a trend belong to NewKeywordWorker (so the same keyword is not sent twice).
+    // Keywords are processed in batches: every keyword of a batch runs at the same time and the
+    // next batch starts only after the whole batch is finished.
     private async Task RunCycleAsync(CancellationToken ct)
     {
         List<(int CategoryId, string Name)> keywords;
+        int waitingForWorker;
 
         using (var scope = _scopeFactory.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<TrendPredictionDbContext>();
 
-            var query = db.Keywords
+            var active = db.Keywords
                 .AsNoTracking()
-                .Where(k => k.Status == "Active")
+                .Where(k => k.Status == "Active");
+
+            var query = active
+                .Where(k => db.Trends.Any(t => t.CategoryId == k.CategoryId && t.Name == k.Keyword1))
                 .Select(k => new { k.CategoryId, Name = k.Keyword1 })
                 .Distinct()
                 .OrderBy(k => k.CategoryId)
@@ -83,41 +95,95 @@ public class TrendRefreshService : BackgroundService
                 : await query.ToListAsync(ct);
 
             keywords = rows.Select(r => (r.CategoryId, r.Name)).ToList();
+
+            waitingForWorker = await active
+                .Where(k => !db.Trends.Any(t => t.CategoryId == k.CategoryId && t.Name == k.Keyword1))
+                .Select(k => new { k.CategoryId, Name = k.Keyword1 })
+                .Distinct()
+                .CountAsync(ct);
         }
 
-        _logger.LogInformation("Refresh cycle started. Keywords: {Count}", keywords.Count);
+        var batchSize = Math.Max(1, _config.GetValue("FastApi:RefreshBatchSize", 10));
+        var pause = TimeSpan.FromSeconds(Math.Max(0, _config.GetValue("FastApi:BatchPauseSeconds", 0)));
+        var batches = keywords.Chunk(batchSize).ToList();
+
+        _logger.LogInformation(
+            "Refresh cycle started. Keywords: {Count} in {Batches} batch(es) of up to {Size}. Left to the new-keyword queue: {Waiting}.",
+            keywords.Count, batches.Count, batchSize, waitingForWorker);
 
         int ok = 0, partial = 0, failed = 0, skipped = 0, notified = 0;
+        var cycleWatch = Stopwatch.StartNew();
+        var batchNo = 0;
 
-        foreach (var (categoryId, name) in keywords)
+        foreach (var batch in batches)
         {
             ct.ThrowIfCancellationRequested();
 
-            var report = await _refresher.RefreshAsync(categoryId, name, ct);
+            batchNo++;
+            var started = DateTime.UtcNow;
+            var sw = Stopwatch.StartNew();
 
-            switch (report.Outcome)
+            _logger.LogInformation(
+                "Refresh batch #{Batch}/{Total} started at {Start:u}: {Count} keyword(s).",
+                batchNo, batches.Count, started, batch.Length);
+
+            var results = await Task.WhenAll(
+                batch.Select(item => RefreshOneAsync(batchNo, item.CategoryId, item.Name, ct)));
+
+            int bOk = 0, bPartial = 0, bFailed = 0, bSkipped = 0;
+
+            foreach (var r in results)
             {
-                case RefreshOutcome.Completed:
-                    ok++;
-                    break;
-                case RefreshOutcome.Partial:
-                    ok++;
-                    partial++;
-                    break;
-                case RefreshOutcome.Failed:
-                    failed++;
-                    break;
-                case RefreshOutcome.Skipped:
-                    skipped++;
-                    break;
+                switch (r.Outcome)
+                {
+                    case RefreshOutcome.Completed:
+                        ok++; bOk++;
+                        break;
+                    case RefreshOutcome.Partial:
+                        ok++; partial++; bPartial++;
+                        break;
+                    case RefreshOutcome.Failed:
+                        failed++; bFailed++;
+                        break;
+                    case RefreshOutcome.Skipped:
+                        skipped++; bSkipped++;
+                        break;
+                }
+
+                notified += r.Notifications;
+
+                _logger.LogInformation(
+                    "Refresh batch #{Batch} | {Keyword} (category {CategoryId}) | {Outcome} | {Seconds:0.0}s",
+                    batchNo, r.Name, r.CategoryId, r.Outcome, r.Duration.TotalSeconds);
             }
 
-            notified += report.Notifications;
+            _logger.LogInformation(
+                "Refresh batch #{Batch} finished at {End:u} in {Seconds:0.0}s: completed={Completed}, partial={Partial}, failed={Failed}, skipped={Skipped}.",
+                batchNo, DateTime.UtcNow, sw.Elapsed.TotalSeconds, bOk, bPartial, bFailed, bSkipped);
+
+            if (pause > TimeSpan.Zero && batchNo < batches.Count)
+                await Task.Delay(pause, ct);
         }
 
         _logger.LogInformation(
-            "Refresh cycle done. Success: {Ok}, Partial: {Partial}, Failed: {Failed}, Skipped: {Skipped}, Notifications: {Notified}",
-            ok, partial, failed, skipped, notified);
+            "Refresh cycle done in {Seconds:0.0}s. Success: {Ok}, Partial: {Partial}, Failed: {Failed}, Skipped: {Skipped}, Notifications: {Notified}",
+            cycleWatch.Elapsed.TotalSeconds, ok, partial, failed, skipped, notified);
+    }
+
+    private async Task<CycleResult> RefreshOneAsync(int batchNo, int categoryId, string name, CancellationToken ct)
+    {
+        var sw = Stopwatch.StartNew();
+
+        try
+        {
+            var report = await _refresher.RefreshAsync(categoryId, name, ct);
+            return new CycleResult(categoryId, name, report.Outcome, sw.Elapsed, report.Notifications);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogError(ex, "Refresh batch #{Batch}: keyword {Keyword} threw an exception.", batchNo, name);
+            return new CycleResult(categoryId, name, RefreshOutcome.Failed, sw.Elapsed, 0);
+        }
     }
 
     private async Task RunDiscoveryAsync(CancellationToken ct)
@@ -160,6 +226,7 @@ public class TrendRefreshService : BackgroundService
             DiscoveryAnalyzeDto? result;
             try
             {
+                // Discovery takes one of the shared processing slots, so it never exceeds the global limit.
                 result = await _refresher.RunExclusiveAsync(
                     () => client.AnalyzeCategoryAsync(categoryId, userId, maxCandidates, maxProducts, ct),
                     ct);

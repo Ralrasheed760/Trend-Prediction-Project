@@ -16,10 +16,11 @@ with open(CONFIG_PATH, encoding="utf-8") as f:
 model = SentenceTransformer(MODEL_NAME)
 spell = SpellChecker(language="en")
 
-# جمع كل الكلمات من جميع الفئات للتدقيق الإملائي فقط
 all_known_words = []
 for terms in CONFIG.get("category_keywords", {}).values():
     all_known_words.extend(terms)
+for key in ("known_words", "generic_keywords", "ambiguous_keywords"):
+    all_known_words.extend(CONFIG.get(key, []))
 spell.word_frequency.load_words([w.lower() for w in all_known_words])
 
 app = FastAPI(title="Keyword Validation")
@@ -74,7 +75,6 @@ def category_anchors(c: CategoryIn) -> List[str]:
     if c.description:
         text += ". " + clean_description(c.description)
     
-    # جلب الكلمات الخاصة بهذه الفئة فقط من ملف الـ JSON بناءً على اسم الفئة بدقة
     category_specific_terms = CONFIG.get("category_keywords", {}).get(c.name, [])
     
     return [text] + [e.strip() for e in c.examples[:30] if e.strip()] + category_specific_terms
@@ -83,18 +83,33 @@ def top_mean(sims: torch.Tensor, k: int) -> float:
     k = max(1, min(k, len(sims)))
     return float(sims.topk(k).values.mean())
 
-def compute_scores(kw: str, categories: List[CategoryIn]) -> dict:
-    kv = embed([kw])[0]
-    cats = {}
-    for c in categories:
-        sims = util.cos_sim(kv, embed(category_anchors(c)))[0]
-        cats[c.category_id] = top_mean(sims, CONFIG.get("top_k", 3))
+def core_name(kw: str, cfg: dict) -> str:
+    """Strip version numbers and edition words: 'iPhone 17 Pro Max' -> 'iphone'."""
+    drop = {w.lower() for w in cfg.get("model_suffix_words", [])}
+    tokens = []
+    for t in kw.lower().split():
+        if any(ch.isdigit() for ch in t) or t in drop:
+            continue
+        tokens.append(t)
+    return " ".join(tokens)
 
-    oos_anchors = CONFIG.get("out_of_scope_anchors", [])
+def compute_scores(kw: str, categories: List[CategoryIn]) -> dict:
+    variants = [kw]
+    core = core_name(kw, CONFIG)
+    if core and core != kw.lower():
+        variants.append(core)
+
+    cats = {c.category_id: 0.0 for c in categories}
     oos = 0.0
-    if oos_anchors:
-        sims = util.cos_sim(kv, embed(oos_anchors))[0]
-        oos = top_mean(sims, CONFIG.get("out_of_scope_top_k", 1))
+    oos_anchors = CONFIG.get("out_of_scope_anchors", [])
+    for v in variants:
+        kv = embed([v])[0]
+        for c in categories:
+            sims = util.cos_sim(kv, embed(category_anchors(c)))[0]
+            cats[c.category_id] = max(cats[c.category_id], top_mean(sims, CONFIG.get("top_k", 3)))
+        if oos_anchors:
+            sims = util.cos_sim(kv, embed(oos_anchors))[0]
+            oos = max(oos, top_mean(sims, CONFIG.get("out_of_scope_top_k", 1)))
     return {"cats": cats, "oos": oos}
 
 def local_known_terms(categories: List[CategoryIn]) -> set:
@@ -118,6 +133,34 @@ def spelling_hints(kw: str, known: set) -> List[dict]:
             hints.append({"word": tok, "suggestion": suggestion})
     return hints
 
+def _normalize(text: str) -> str:
+    return re.sub(r"\s+", " ", text.strip().lower())
+
+def known_specific_terms(categories: List[CategoryIn]) -> set:
+    terms = set()
+    for c in categories:
+        terms.update(_normalize(e) for e in c.examples if e.strip())
+    for words in CONFIG.get("category_keywords", {}).values():
+        terms.update(_normalize(w) for w in words)
+    return terms
+
+def specificity_issue(kw: str, categories: List[CategoryIn], cfg: dict) -> Optional[str]:
+    norm = _normalize(kw)
+    if norm in known_specific_terms(categories):
+        return None
+    tokens = re.findall(r"[a-z]+", norm)
+    if not tokens:
+        return None
+    ambiguous = {w.lower() for w in cfg.get("ambiguous_keywords", [])}
+    if len(tokens) == 1 and tokens[0] in ambiguous:
+        return "ambiguous"
+    generic = {w.lower() for w in cfg.get("generic_keywords", [])}
+    for c in categories:
+        generic.update(re.findall(r"[a-z]+", c.name.lower()))
+    if all(t in generic for t in tokens):
+        return "too_generic"
+    return None
+
 def decide(kw: str, selected: CategoryIn, categories: List[CategoryIn],
            scores: dict, hints: List[dict], cfg: dict) -> ValidateResponse:
     cats = scores["cats"]
@@ -132,6 +175,7 @@ def decide(kw: str, selected: CategoryIn, categories: List[CategoryIn],
     margin = cfg["category_margin"]
     sel_name = selected.name
     best_name = names[best_id]
+    specificity = specificity_issue(kw, categories, cfg)
 
     def pct(x: float) -> float:
         return round(max(0.0, x) * 100, 1)
@@ -146,21 +190,25 @@ def decide(kw: str, selected: CategoryIn, categories: List[CategoryIn],
         decision, reason = "review", "spelling"
         parts = [f'"{h["word"]}" (did you mean "{h["suggestion"]}"?)' for h in hints]
         msg = "Please check the spelling of: " + ", ".join(parts) + "."
+    elif specificity == "too_generic":
+        decision, reason = "review", "too_generic"
+        msg = "Please provide a more specific topic."
+    elif specificity == "ambiguous":
+        decision, reason = "review", "ambiguous"
+        msg = "Could you clarify what you mean by this keyword?"
     elif sel_sim >= acc_t and sel_sim >= best_sim - margin:
         decision, reason = "accept", "matched"
-        msg = f'"{kw}" matches "{sel_name}" (similarity {pct(sel_sim)}%).'
+        msg = f'"{kw}" matches "{sel_name}".'
     elif best_id != selected.category_id and best_sim >= acc_t:
         decision, reason = "review", "other_category"
-        msg = (f'"{kw}" looks closer to "{best_name}" ({pct(best_sim)}%) than to '
-               f'"{sel_name}" ({pct(sel_sim)}%). Add it under "{best_name}" instead.')
+        msg = (f'"{kw}" seems more related to "{best_name}" than to '
+               f'"{sel_name}". Please add it under "{best_name}" instead.')
     elif sel_sim >= rej_t:
         decision, reason = "review", "too_vague"
-        msg = (f'"{kw}" is not clear enough for "{sel_name}" '
-               f'(similarity {pct(sel_sim)}%, needed {pct(acc_t)}%). Try a more specific phrase.')
+        msg = f'"{kw}" is not clear enough for "{sel_name}". Try a more specific phrase.'
     else:
         decision, reason = "reject", "unrelated"
-        msg = (f'"{kw}" is not related to "{sel_name}" '
-               f'(similarity {pct(sel_sim)}%, needed {pct(acc_t)}%).')
+        msg = f'"{kw}" does not match the selected topic.'
 
     return ValidateResponse(
         decision=decision,

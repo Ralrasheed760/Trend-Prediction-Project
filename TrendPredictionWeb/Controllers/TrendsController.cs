@@ -48,16 +48,20 @@ public class TrendsController : Controller
 
         ViewBag.Sort = string.IsNullOrWhiteSpace(sort) ? "newest" : sort;
 
+        // The categories are requested at the same time instead of one after another
+        // (same requests and same result, less waiting when the page opens).
         var all = new List<TrendDto>();
-        foreach (var c in categories)
+        var results = await Task.WhenAll(
+            categories.Select(c => _api.GetTrendsAsync(c.CategoryId, null, ct)));
+
+        if (results.Any(r => r == null))
         {
-            var result = await _api.GetTrendsAsync(c.CategoryId, null, ct);
-            if (result == null)
-            {
-                model.ServiceUnavailable = true;
-                break;
-            }
-            all.AddRange(result.Trends);
+            model.ServiceUnavailable = true;
+        }
+        else
+        {
+            foreach (var r in results)
+                all.AddRange(r!.Trends);
         }
 
         if (!model.ServiceUnavailable)
@@ -125,6 +129,8 @@ public class TrendsController : Controller
         return View(model);
     }
 
+    // Registration now returns immediately: the keyword is validated and saved, and the analysis
+    // runs in the background (NewKeywordWorker). The page is not blocked while it is analyzed.
     [HttpPost]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Track(string? keyword, int? categoryId, CancellationToken ct)
@@ -141,6 +147,21 @@ public class TrendsController : Controller
             message = result.Message,
             categoryId = result.CategoryId
         });
+    }
+
+    // Cheap check (database only, no call to the analysis service) that tells the page whether
+    // the analysis of a keyword has finished: "processing" until its trend exists, then "ready".
+    [HttpGet]
+    public async Task<IActionResult> Status(int categoryId, string? keyword, CancellationToken ct)
+    {
+        keyword = keyword?.Trim();
+        if (string.IsNullOrWhiteSpace(keyword)) return BadRequest();
+
+        var ready = await _db.Trends
+            .AsNoTracking()
+            .AnyAsync(t => t.CategoryId == categoryId && t.Name == keyword, ct);
+
+        return Json(new { state = ready ? "ready" : "processing" });
     }
 
     [HttpGet]

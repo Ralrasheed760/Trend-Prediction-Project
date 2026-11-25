@@ -4,9 +4,11 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using System.Net;
 using System.Security.Claims;
 using TrendPredictionWeb.Models;
 using TrendPredictionWeb.Models.ViewModels;
+using TrendPredictionWeb.Services;
 using AppUser = TrendPredictionWeb.Models.User;
 
 [Authorize]
@@ -14,11 +16,25 @@ public class ProfileController : Controller
 {
     private readonly TrendPredictionDbContext _db;
     private readonly IPasswordHasher<AppUser> _hasher;
+    private readonly EmailConfirmationTokenService _tokens;
+    private readonly IAppEmailSender _email;
+    private readonly IConfiguration _config;
+    private readonly ILogger<ProfileController> _logger;
 
-    public ProfileController(TrendPredictionDbContext db, IPasswordHasher<AppUser> hasher)
+    public ProfileController(
+        TrendPredictionDbContext db,
+        IPasswordHasher<AppUser> hasher,
+        EmailConfirmationTokenService tokens,
+        IAppEmailSender email,
+        IConfiguration config,
+        ILogger<ProfileController> logger)
     {
         _db = db;
         _hasher = hasher;
+        _tokens = tokens;
+        _email = email;
+        _config = config;
+        _logger = logger;
     }
 
     private int CurrentUserId => int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
@@ -54,13 +70,25 @@ public class ProfileController : Controller
             return View("Index", new ProfilePageViewModel { Profile = model });
         }
 
-        user.FullName = model.FullName.Trim();
-        user.Email = email;
+        var emailChanged = !string.Equals(email, user.Email, StringComparison.OrdinalIgnoreCase);
+        var needsConfirmation = emailChanged && _config.GetValue("EmailConfirmation:Enabled", false);
+
+        if (needsConfirmation && !await TrySendEmailChangeAsync(user, email))
+        {
+            ModelState.AddModelError("Profile.Email", "We could not send a confirmation link to the new email. Please try again later.");
+            return View("Index", new ProfilePageViewModel { Profile = model });
+        }
+
+        user.FullName = FullNameRules.Normalize(model.FullName);
+        if (emailChanged && !needsConfirmation)
+            user.Email = email;
         await _db.SaveChangesAsync();
 
-        await RefreshSignInAsync(user);   // يحدّث الاسم والإيميل داخل الـ Cookie
+        await RefreshSignInAsync(user);
 
-        TempData["Success"] = "Profile updated.";   // update confirmation
+        TempData["Success"] = needsConfirmation
+            ? "Profile updated. A confirmation link was sent to your new email; the change applies once you confirm it."
+            : "Profile updated.";
         return RedirectToAction(nameof(Index));
     }
 
@@ -105,6 +133,33 @@ public class ProfileController : Controller
         }
     }
 
+    private async Task<bool> TrySendEmailChangeAsync(AppUser user, string newEmail)
+    {
+        try
+        {
+            var token = _tokens.CreateEmailChange(user.UserId, user.Email, newEmail);
+            var path = Url.Action("ConfirmEmailChange", "Account", new { token })!;
+            var baseUrl = _config["App:PublicBaseUrl"];
+            var link = string.IsNullOrWhiteSpace(baseUrl)
+                ? $"{Request.Scheme}://{Request.Host}{path}"
+                : baseUrl.TrimEnd('/') + path;
+
+            var body =
+                $"<p>Hello {WebUtility.HtmlEncode(user.FullName)},</p>" +
+                "<p>Please confirm your new email address to complete the change:</p>" +
+                $"<p><a href=\"{WebUtility.HtmlEncode(link)}\">Confirm new email</a></p>" +
+                $"<p>This link expires in {_tokens.EmailChangeLifetimeHours:0.#} hours. If you did not request this, ignore this email.</p>";
+
+            await _email.SendAsync(newEmail, "Confirm your new email - Marketing Trend Prediction", body);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to send email-change confirmation for user {UserId}", user.UserId);
+            return false;
+        }
+    }
+
     private async Task RefreshSignInAsync(AppUser user)
     {
         var claims = new List<Claim>
@@ -120,6 +175,6 @@ public class ProfileController : Controller
         await HttpContext.SignInAsync(
             CookieAuthenticationDefaults.AuthenticationScheme,
             new ClaimsPrincipal(identity),
-            current.Properties);   // نحافظ على إعداد Remember me
+            current.Properties);
     }
 }

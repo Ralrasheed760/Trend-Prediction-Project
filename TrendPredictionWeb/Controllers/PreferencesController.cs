@@ -12,11 +12,16 @@ public class PreferencesController : Controller
 {
     private readonly TrendPredictionDbContext _db;
     private readonly KeywordValidationClient _validator;
+    private readonly IConfiguration _config;
 
-    public PreferencesController(TrendPredictionDbContext db, KeywordValidationClient validator)
+    public PreferencesController(
+        TrendPredictionDbContext db,
+        KeywordValidationClient validator,
+        IConfiguration config)
     {
         _db = db;
         _validator = validator;
+        _config = config;
     }
 
     private int CurrentUserId => int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
@@ -31,6 +36,7 @@ public class PreferencesController : Controller
     {
         ModelState.Clear();
         var userId = CurrentUserId;
+        var ct = HttpContext.RequestAborted;
 
         var postedCats = model.Categories.Where(c => c.Selected).Select(c => c.CategoryId).ToHashSet();
         var postedText = model.Categories.ToDictionary(c => c.CategoryId, c => c.KeywordsText ?? "");
@@ -68,12 +74,12 @@ public class PreferencesController : Controller
 
         var allKeywords = await _db.Keywords
             .Where(k => postedCats.Contains(k.CategoryId))
-            .ToListAsync();
+            .ToListAsync(ct);
 
         // جلب معلومات جميع الفئات لكي يقارن الذكاء الاصطناعي الكلمة مع كل الفئات السبع
-        var allCats = await _db.Categories.AsNoTracking().OrderBy(c => c.CategoryId).ToListAsync();
+        var allCats = await _db.Categories.AsNoTracking().OrderBy(c => c.CategoryId).ToListAsync(ct);
         var predefined = await _db.Keywords.AsNoTracking()
-            .Where(k => k.KeywordType == "Predefined" && k.Status == "Active").ToListAsync();
+            .Where(k => k.KeywordType == "Predefined" && k.Status == "Active").ToListAsync(ct);
 
         var payload = allCats.Select(c => new KeywordCategoryInfo
         {
@@ -88,10 +94,14 @@ public class PreferencesController : Controller
         var rejected = new List<string>();
         var accepted = new List<string>();
 
+        // Step 1: separate keywords that already exist (no validation needed again)
+        // from new ones that must be validated.
+        var toValidate = new List<(int CatId, string Term)>();
+
         foreach (var (catId, terms) in termsByCat)
         {
             var catKeywords = allKeywords.Where(k => k.CategoryId == catId).ToList();
-            var desired = new List<Keyword>();
+            desiredByCat[catId] = new List<Keyword>();
 
             foreach (var term in terms)
             {
@@ -99,46 +109,65 @@ public class PreferencesController : Controller
                     k.Keyword1.Equals(term, StringComparison.OrdinalIgnoreCase));
                 if (existingKw != null)
                 {
-                    if (existingKw.Status == "Active") desired.Add(existingKw);
+                    if (existingKw.Status == "Active") desiredByCat[catId].Add(existingKw);
                     else rejected.Add($"\"{term}\" is currently unavailable.");
                     continue;
                 }
 
-                // إرسال الكلمة للخدمة لفحصها بالـ AI عبر جميع الفئات
-                var check = await _validator.CheckAsync(term, catId, payload);
-                if (check == null)
-                    return await Fail("The keyword validation service is not available right now. Please try again later.");
-
-                // إذا لم يتم قبول الكلمة (حالة review أو reject)، يتم رفض حفظها وإظهار رسالة التوجيه للمستخدمة
-                if (!check.IsAccepted)
-                {
-                    rejected.Add(check.Message);
-                    continue;
-                }
-
-                accepted.Add($"\"{term}\" ({check.Similarity:0}%)");
-                var nk = new Keyword
-                {
-                    CategoryId = catId,
-                    Keyword1 = term,
-                    KeywordType = "UserDefined",
-                    CreatedByUserId = userId,
-                    Status = "Active",
-                    CreatedAt = DateTime.Now
-                };
-                toCreate.Add(nk);
-                desired.Add(nk);
+                toValidate.Add((catId, term));
             }
-            desiredByCat[catId] = desired;
         }
 
-        // لو وجد أي رفض أو مراجعة مطلوبة لأي كلمة، يتوقف الحفظ وتعرض الأسباب
-        if (rejected.Count > 0)
-            return await Fail(rejected.ToArray());
+        // Step 2: validate the new keywords concurrently (bounded), instead of one by one.
+        // Every keyword is still validated separately. Results keep the original order.
+        var parallelism = Math.Max(1, _config.GetValue("Preferences:ValidationParallelism", 5));
+        using var gate = new SemaphoreSlim(parallelism);
+
+        var checks = await Task.WhenAll(toValidate.Select(async item =>
+        {
+            await gate.WaitAsync(ct);
+            try
+            {
+                var check = await _validator.CheckAsync(item.Term, item.CatId, payload, ct);
+                return (item.CatId, item.Term, Check: check);
+            }
+            finally
+            {
+                gate.Release();
+            }
+        }));
+
+        // If the validation service is unreachable, nothing can be judged: stop without saving.
+        if (checks.Any(c => c.Check == null))
+            return await Fail("The keyword validation service is not available right now. Please try again later.");
+
+        // Step 3: accepted keywords are kept; rejected ones are reported separately.
+        // One rejected keyword no longer cancels the keywords that were accepted.
+        foreach (var c in checks)
+        {
+            if (!c.Check!.IsAccepted)
+            {
+                rejected.Add(c.Check.Message);
+                continue;
+            }
+
+            accepted.Add($"\"{c.Term}\"");
+            var nk = new Keyword
+            {
+                CategoryId = c.CatId,
+                Keyword1 = c.Term,
+                KeywordType = "UserDefined",
+                CreatedByUserId = userId,
+                Status = "Active",
+                CreatedAt = DateTime.Now
+            };
+            toCreate.Add(nk);
+            desiredByCat[c.CatId].Add(nk);
+        }
 
         // 2.6 Store Preferences
         var existing = await _db.Preferences.Include(p => p.Keywords)
-            .Where(p => p.UserId == userId).ToListAsync();
+            .Where(p => p.UserId == userId).ToListAsync(ct);
 
         _db.Preferences.RemoveRange(existing.Where(p => !postedCats.Contains(p.CategoryId)));
         _db.Keywords.AddRange(toCreate);
@@ -161,16 +190,27 @@ public class PreferencesController : Controller
 
         try
         {
-            await _db.SaveChangesAsync();
+            await _db.SaveChangesAsync(ct);
         }
         catch (DbUpdateException)
         {
             return await Fail("Could not save your preferences. Please try again.");
         }
 
+        // New keywords are saved as Active without a trend: NewKeywordWorker picks them up and
+        // analyzes them in batches, so they are not left unprocessed.
         var note = "Preferences saved.";
         if (accepted.Count > 0)
-            note += " New keywords verified: " + string.Join(", ", accepted) + ".";
+            note += " New keywords verified and queued for analysis: " + string.Join(", ", accepted) + ".";
+
+        if (rejected.Count > 0)
+        {
+            // Show the page again so the user can see which keywords were not saved and why.
+            ModelState.AddModelError("", note + " These keywords were not saved:");
+            foreach (var m in rejected) ModelState.AddModelError("", m);
+            return View(await BuildModelAsync(userId, null, null));
+        }
+
         TempData["Success"] = note;
         return RedirectToAction("Index", "Home");
     }

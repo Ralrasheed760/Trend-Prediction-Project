@@ -1,0 +1,74 @@
+category,keyword,expected
+Consumer Technology,iPhone 17 Pro Max,accept
+Consumer Technology,Samsung Galaxy S25 Ultra,accept
+Consumer Technology,Samsung Galaxy Z Fold 7,accept
+Consumer Technology,Samsung Galaxy Z Flip 7,accept
+Consumer Technology,Google Pixel 9 Pro Fold,accept
+Consumer Technology,Sony WH-1000XM5,accept
+Consumer Technology,AirPods Pro 2,accept
+Consumer Technology,Apple Watch Ultra 2,accept
+Consumer Technology,Apple Vision Pro,accept
+Consumer Technology,Oura Ring 4,accept
+Consumer Technology,Samsung Galaxy Ring,accept
+Consumer Technology,DJI Mini 4 Pro,accept
+Consumer Technology,GoPro Hero 13 Black,accept
+Consumer Technology,Garmin Fenix 8,accept
+Consumer Technology,Apple Foldable iPhone,
+Shopping & Consumer Trends,White Friday,accept
+Shopping & Consumer Trends,TikTok Shop,accept
+Shopping & Consumer Trends,Temu Haul,accept
+Shopping & Consumer Trends,Shein Haul,accept
+Shopping & Consumer Trends,Pop Mart Labubu,accept
+Shopping & Consumer Trends,Lego Botanical Collection,accept
+Fashion & Beauty,Dyson Airwrap,accept
+Fashion & Beauty,Rhode Peptide Lip Treatment,accept
+Fashion & Beauty,Fenty Beauty Gloss Bomb,accept
+Fashion & Beauty,The Ordinary Niacinamide,accept
+Fashion & Beauty,CeraVe Moisturizing Cream,accept
+Fashion & Beauty,Nike Air Force 1,accept
+Fashion & Beauty,Adidas Samba,accept
+Fashion & Beauty,New Balance 9060,accept
+Fashion & Beauty,Lululemon Align Leggings,accept
+Fashion & Beauty,Baccarat Rouge 540,accept
+Health & Wellness,AG1 Greens Powder,accept
+Health & Wellness,Theragun Pro,accept
+Health & Wellness,Peloton Bike,accept
+Health & Wellness,Eight Sleep Pod,accept
+Health & Wellness,Whoop 4,accept
+Health & Wellness,Creatine Monohydrate,accept
+Health & Wellness,Magnesium Glycinate,accept
+Health & Wellness,Zone 2 Cardio,accept
+Food & Lifestyle,Ninja Creami,accept
+Food & Lifestyle,Nespresso Vertuo,accept
+Food & Lifestyle,Breville Barista Express,accept
+Food & Lifestyle,Dubai Chocolate,accept
+Food & Lifestyle,Oatly Oat Milk,accept
+Food & Lifestyle,Ceremonial Grade Matcha,accept
+Food & Lifestyle,Celsius Energy Drink,accept
+Food & Lifestyle,Instant Pot Duo,accept
+Food & Lifestyle,Stanley Quencher,accept
+Gaming,PS5 Pro,accept
+Gaming,Nintendo Switch 2,accept
+Gaming,Steam Deck OLED,accept
+Gaming,ASUS ROG Ally X,accept
+Gaming,Baldur's Gate 3,accept
+Gaming,Black Myth Wukong,accept
+Gaming,Counter-Strike 2,accept
+Gaming,Hollow Knight Silksong,accept
+Gaming,Logitech G Pro X Superlight,accept
+Gaming,Nvidia RTX 5090,accept
+Travel & Tourism,AlUla,accept
+Travel & Tourism,NEOM,accept
+Travel & Tourism,Red Sea Global,accept
+Travel & Tourism,Diriyah,accept
+Travel & Tourism,Riyadh Season,accept
+Travel & Tourism,Santorini,accept
+Travel & Tourism,Kyoto Autumn,accept
+Travel & Tourism,Maldives Overwater Villa,accept
+Travel & Tourism,Tokyo Disneyland,accept
+Consumer Technology,Bank Account,not_accept
+Shopping & Consumer Trends,Stock Market,not_accept
+Gaming,Wedding Dresses,not_accept
+Travel & Tourism,Election Results,not_accept
+Health & Wellness,Car Insurance,not_accept
+Fashion & Beauty,Used Tractor,not_accept

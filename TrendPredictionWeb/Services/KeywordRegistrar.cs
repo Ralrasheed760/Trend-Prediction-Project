@@ -131,37 +131,11 @@ public class KeywordRegistrar
         if (reservation == null)
         {
             return new RegisterResult(RegisterStatus.Added,
-                $"\"{term}\" is already being analyzed. Check back in a minute.",
+                $"\"{term}\" is already being processed. Check back in a minute.",
                 chosenCategoryId);
         }
 
-        var created = await _refresher.RunExclusiveAsync(
-            () => _api.CreateKeywordAsync(chosenCategoryId, term, userId, CancellationToken.None),
-            CancellationToken.None);
-
-        if (created == null)
-            return await SaveLocallyAsync(chosenCategoryId, term, catName, userId, ct);
-
-        if (created.IsExisting)
-        {
-            return new RegisterResult(RegisterStatus.AlreadyTracked,
-                $"This keyword is already tracked under \"{catName}\".",
-                chosenCategoryId);
-        }
-
-        if (created.IsCreated)
-        {
-            var analyzed = created.PipelineSucceeded == true;
-
-            var message = analyzed
-                ? $"\"{term}\" was accepted under \"{catName}\" and analyzed."
-                : $"\"{term}\" was accepted under \"{catName}\". The analysis will finish shortly.";
-
-            return new RegisterResult(RegisterStatus.Added, message, chosenCategoryId, analyzed);
-        }
-
-        return new RegisterResult(RegisterStatus.Unavailable,
-            "Could not add the keyword. Please try again.");
+        return await SaveLocallyAsync(chosenCategoryId, term, catName, userId, ct);
     }
 
     private async Task<RegisterResult> SaveLocallyAsync(

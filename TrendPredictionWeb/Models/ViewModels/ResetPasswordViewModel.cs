@@ -1,6 +1,6 @@
 ﻿using System.ComponentModel.DataAnnotations;
 
-namespace TrendPredictionWeb.Models.ViewModels 
+namespace TrendPredictionWeb.Models.ViewModels
 {
     public class ResetPasswordViewModel
     {
@@ -12,7 +12,8 @@ namespace TrendPredictionWeb.Models.ViewModels
         public string Email { get; set; } = string.Empty;
 
         [Required]
-        [StringLength(100, ErrorMessage = "The {0} must be at least {2} and at max {1} characters long.", MinimumLength = 6)]
+        [StringLength(100, ErrorMessage = "The {0} must be at least {2} and at max {1} characters long.", MinimumLength = 8)]
+        [StrongPassword]
         [DataType(DataType.Password)]
         [Display(Name = "New Password")]
         public string Password { get; set; } = string.Empty;

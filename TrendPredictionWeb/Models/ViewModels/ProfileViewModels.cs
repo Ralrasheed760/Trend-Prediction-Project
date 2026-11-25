@@ -5,6 +5,7 @@ namespace TrendPredictionWeb.Models.ViewModels;
 public class ProfileViewModel
 {
     [Required, StringLength(100)]
+    [ValidFullName]
     [Display(Name = "Full Name")]
     public string FullName { get; set; } = "";
 
@@ -19,6 +20,7 @@ public class ChangePasswordViewModel
     public string CurrentPassword { get; set; } = "";
 
     [Required, StringLength(100, MinimumLength = 8)]
+    [StrongPassword]
     [DataType(DataType.Password)]
     [Display(Name = "New Password")]
     public string NewPassword { get; set; } = "";

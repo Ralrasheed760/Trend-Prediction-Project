@@ -1,4 +1,5 @@
 import json
+import urllib.error
 import urllib.request
 
 URL = "http://127.0.0.1:8001/validate"
@@ -33,66 +34,109 @@ CATEGORIES = {
         ["Travel Destinations", "Staycation", "Budget Travel", "Travel Gadgets"]
     ),
 }
+IDS = {name: i for i, name in enumerate(CATEGORIES, start=1)}
 
+def categories_payload():
+    return [
+        {"category_id": IDS[n], "name": n, "description": d, "examples": ex}
+        for n, (d, ex) in CATEGORIES.items()
+    ]
+
+def post(body):
+    req = urllib.request.Request(URL, json.dumps(body).encode(), {"Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=120) as r:
+            return r.status, json.load(r)
+    except urllib.error.HTTPError as e:
+        return e.code, None
+
+def validate(category, keyword):
+    return post({
+        "keyword": keyword,
+        "selected_category_id": IDS[category],
+        "categories": categories_payload(),
+    })
+
+# (category, keyword, expected, expected_reason)
+# expected: "accept" | "not_accept" | "review" | "reject"
 TESTS = [
-    ("Consumer Technology", "Virtual Reality Headset", True),
-    ("Consumer Technology", "Laptop", True),
-    ("Consumer Technology", "Wireless Charger", True),
-    ("Shopping & Consumer Trends", "Cyber Monday", True),
-    ("Shopping & Consumer Trends", "Buy Now Pay Later", True),
-    ("Fashion & Beauty", "Hair Care", True),
-    ("Fashion & Beauty", "Streetwear", True),
-    ("Health & Wellness", "Yoga", True),
-    ("Health & Wellness", "Intermittent Fasting", True),
-    ("Food & Lifestyle", "Vegan Recipes", True),
-    ("Food & Lifestyle", "Air Fryer Recipes", True),
-    ("Gaming", "PlayStation", True),
-    ("Gaming", "Twitch Streaming", True),
-    ("Travel & Tourism", "Hotel Booking", True),
-    ("Travel & Tourism", "Solo Travel", True),
-    ("Consumer Technology", "Pizza", False),
-    ("Shopping & Consumer Trends", "Volcano Eruption", False),
-    ("Fashion & Beauty", "Tractor Engines", False),
-    ("Health & Wellness", "Stock Market", False),
-    ("Health & Wellness", "Gaming Setup", False),
-    ("Food & Lifestyle", "Smartphone", False),
-    ("Gaming", "Wedding Dresses", False),
-    ("Travel & Tourism", "Cryptocurrency", False),
+    ("Consumer Technology", "Virtual Reality Headset", "accept", None),
+    ("Consumer Technology", "Laptop", "accept", None),
+    ("Consumer Technology", "Wireless Charger", "accept", None),
+    ("Shopping & Consumer Trends", "Cyber Monday", "accept", None),
+    ("Shopping & Consumer Trends", "Buy Now Pay Later", "accept", None),
+    ("Fashion & Beauty", "Hair Care", "accept", None),
+    ("Fashion & Beauty", "Streetwear", "accept", None),
+    ("Health & Wellness", "Yoga", "accept", None),
+    ("Health & Wellness", "Intermittent Fasting", "accept", None),
+    ("Health & Wellness", "Pilates", "accept", None),
+    ("Food & Lifestyle", "Vegan Recipes", "accept", None),
+    ("Food & Lifestyle", "Air Fryer Recipes", "accept", None),
+    ("Gaming", "PlayStation", "accept", None),
+    ("Gaming", "Twitch Streaming", "accept", None),
+    ("Travel & Tourism", "Hotel Booking", "accept", None),
+    ("Travel & Tourism", "Solo Travel", "accept", None),
+    ("Consumer Technology", "Apple iPhone", "accept", None),
+    # unrelated / other category
+    ("Consumer Technology", "Pizza", "not_accept", None),
+    ("Shopping & Consumer Trends", "Volcano Eruption", "not_accept", None),
+    ("Fashion & Beauty", "Tractor Engines", "not_accept", None),
+    ("Health & Wellness", "Stock Market", "not_accept", None),
+    ("Health & Wellness", "Gaming Setup", "not_accept", None),
+    ("Food & Lifestyle", "Smartphone", "not_accept", None),
+    ("Gaming", "Wedding Dresses", "not_accept", None),
+    ("Travel & Tourism", "Cryptocurrency", "not_accept", None),
+    # generic / ambiguous (new policy, needs team approval)
+    ("Consumer Technology", "Product", "review", "too_generic"),
+    ("Consumer Technology", "Technology", "review", "too_generic"),
+    ("Consumer Technology", "Apple", "review", "ambiguous"),
+    # spelling
+    ("Consumer Technology", "Smartwach", "review", "spelling"),
 ]
 
-def score(category, keyword):
-    desc, examples = CATEGORIES[category]
-    body = json.dumps({
-        "keyword": keyword,
-        "category_name": category,
-        "category_description": desc,
-        "examples": examples,
-    }).encode()
-    req = urllib.request.Request(URL, body, {"Content-Type": "application/json"})
-    with urllib.request.urlopen(req, timeout=120) as r:
-        return json.load(r)["score"]
+EDGE_CASES = [
+    ("empty keyword", {"keyword": "", "selected_category_id": 1, "categories": categories_payload()}, 422),
+    ("keyword too long", {"keyword": "a" * 151, "selected_category_id": 1, "categories": categories_payload()}, 422),
+    ("unknown category id", {"keyword": "Laptop", "selected_category_id": 999, "categories": categories_payload()}, 400),
+    ("empty categories", {"keyword": "Laptop", "selected_category_id": 1, "categories": []}, 400),
+]
 
-rows = []
-for cat, kw, expected in TESTS:
-    s = score(cat, kw)
-    rows.append((cat, kw, expected, s))
-    print(f"{'VALID  ' if expected else 'INVALID'} | {s:.3f} | {cat} | {kw}")
+REQUIRED_KEYS = {"decision", "reason", "similarity", "message", "scores"}
 
-valid = [s for _, _, e, s in rows if e]
-invalid = [s for _, _, e, s in rows if not e]
+def matches(expected, expected_reason, res):
+    if expected == "accept":
+        return res["decision"] == "accept"
+    if expected == "not_accept":
+        return res["decision"] != "accept"
+    ok = res["decision"] == expected
+    return ok and (expected_reason is None or res["reason"] == expected_reason)
 
-print("\nLowest valid score :", min(valid))
-print("Highest invalid    :", max(invalid))
+false_accepts, false_rejects, mismatches = [], [], []
+for cat, kw, expected, exp_reason in TESTS:
+    status, res = validate(cat, kw)
+    if status != 200:
+        print(f"HTTP {status} | {cat} | {kw}")
+        mismatches.append((cat, kw, f"HTTP {status}"))
+        continue
+    missing = REQUIRED_KEYS - res.keys()
+    if missing:
+        print(f"MISSING KEYS {missing} | {kw}")
+    ok = matches(expected, exp_reason, res)
+    print(f"{'OK  ' if ok else 'FAIL'} | exp={expected:<10} got={res['decision']:<6} "
+          f"{res['reason']:<15} {res['similarity']:>5} | {cat} | {kw}")
+    if not ok:
+        mismatches.append((cat, kw, f"{res['decision']}/{res['reason']}"))
+        if expected == "accept":
+            false_rejects.append((cat, kw))
+        elif res["decision"] == "accept":
+            false_accepts.append((cat, kw))
 
-print("\nThreshold  correct/total  (false rejects, false accepts)")
-best = None
-for i in range(10, 71, 5):
-    t = i / 100
-    fr = sum(1 for s in valid if s < t)
-    fa = sum(1 for s in invalid if s >= t)
-    ok = len(rows) - fr - fa
-    print(f"{t:.2f}       {ok}/{len(rows)}         ({fr}, {fa})")
-    if best is None or ok > best[1]:
-        best = (t, ok)
+print("\nEdge cases:")
+for name, body, exp_status in EDGE_CASES:
+    status, _ = post(body)
+    print(f"{'OK  ' if status == exp_status else 'FAIL'} | {name} | expected {exp_status}, got {status}")
 
-print("\nBest threshold in this test:", best[0])
+print(f"\nTotal: {len(TESTS)} | mismatches: {len(mismatches)} | "
+      f"false accepts: {len(false_accepts)} | false rejects: {len(false_rejects)}")
+for m in mismatches:
+    print("  review manually:", m)
